@@ -150,6 +150,30 @@ const HALF_DEFENSE: Record<number, Formation[]> = {
   ],
 };
 
+/** Rim centre for the half court (matches the drawn hoop). */
+const HALF_RIM = { x: 412, y: 250 };
+
+/** True when a half-court defense set is man-to-man (it mirrors the offense). */
+export const bballIsManDefense = (size: number, idx: number): boolean =>
+  HALF_DEFENSE[size]?.[idx]?.name === 'Man';
+
+/**
+ * Man-to-man defense derived from an offense set: each defender stands a step on
+ * the hoop side of the offensive player they're guarding, so Reset matches them
+ * up to whatever offense is set. (Half court only.)
+ */
+export function bballManSlots(size: number, offenseIdx: number): Slot[] {
+  const off = HALF_OFFENSE[size]?.[offenseIdx]?.slots ?? [];
+  const SHIFT = 46; // ~4.5 ft toward the rim, onto the hoop side of the man
+  return off.map((s) => {
+    const dx = HALF_RIM.x - s.x;
+    const dy = HALF_RIM.y - s.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const step = Math.min(SHIFT, d * 0.5); // don't overshoot a man near the rim
+    return { x: s.x + (dx / d) * step, y: s.y + (dy / d) * step };
+  });
+}
+
 // ------------------------------ accessors -----------------------------------
 
 const ourList = (size: number, mode: CourtMode, side: Side): Formation[] => {

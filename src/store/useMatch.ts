@@ -2,7 +2,7 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { storage, matchKey } from './storage';
 import { BENCH_Y, type TeamSize } from '../lib/formations';
-import { COURT_W, COURT_H, bballDims } from '../lib/basketball';
+import { COURT_W, COURT_H, bballDims, bballIsManDefense, bballManSlots } from '../lib/basketball';
 import { LAX_COORD_V } from '../lib/lacrosse';
 import {
   ourFormations,
@@ -27,15 +27,35 @@ import {
   type Sport,
 } from '../lib/types';
 
-/** The slots of our current formation (offense or defense), for the mode. */
-const slotsOf = (m: MatchState) =>
-  ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx);
+/** The slots of our current formation (offense or defense), for the mode.
+ *  A half-court man defense mirrors the opponent's offense set. */
+const slotsOf = (m: MatchState) => {
+  if (
+    m.sport === 'basketball' &&
+    m.courtMode === 'half' &&
+    m.side === 'defense' &&
+    bballIsManDefense(m.size, m.formationIdx)
+  ) {
+    return bballManSlots(m.size, m.opponent.formationIdx);
+  }
+  return ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx);
+};
 /** How many formations our side offers for this mode/size. */
 const formCount = (m: MatchState) =>
   ourFormations(m.sport, m.size, m.courtMode, m.side).length;
-/** Opponent slots (the opposite role) for the active layout. */
-const oppSlotsOf = (m: MatchState, idx: number) =>
-  oppSlots(m.sport, m.size, m.courtMode, m.side, idx);
+/** Opponent slots (the opposite role) for the active layout. When we're on
+ *  offense, the opponent's man defense mirrors our offense set. */
+const oppSlotsOf = (m: MatchState, idx: number) => {
+  if (
+    m.sport === 'basketball' &&
+    m.courtMode === 'half' &&
+    m.side === 'offense' &&
+    bballIsManDefense(m.size, idx)
+  ) {
+    return bballManSlots(m.size, m.formationIdx);
+  }
+  return oppSlots(m.sport, m.size, m.courtMode, m.side, idx);
+};
 /** How many formations the opponent has for the active layout. */
 const oppCount = (m: MatchState) =>
   oppFormations(m.sport, m.size, m.courtMode, m.side).length;
