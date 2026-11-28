@@ -27,7 +27,7 @@ import { BadgeSheet } from './BadgeSheet';
 import { StatsSheet } from './StatsSheet';
 import { RotationPlanner } from './RotationPlanner';
 import { useMatch } from '../store/useMatch';
-import { badgeLabel, formatClock, type Card, type Player } from '../lib/types';
+import { badgeLabel, formatClock, FOUL_OUT, type Card, type Player } from '../lib/types';
 import { theme, radius, mix } from '../lib/theme';
 
 type Props = {
@@ -58,11 +58,17 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
   const clearCard = useMatch((s) => s.clearCard);
   const resetMinutes = useMatch((s) => s.resetMinutes);
   const resetCards = useMatch((s) => s.resetCards);
+  const resetFouls = useMatch((s) => s.resetFouls);
+  const addFoul = useMatch((s) => s.addFoul);
+  const removeFoul = useMatch((s) => s.removeFoul);
 
   const confirmResetMinutes = () => {
+    const hoops = match?.sport === 'basketball';
     Alert.alert(
       'Reset for a new game?',
-      'Sets every player’s minutes back to 0 and clears all yellow and red cards.',
+      hoops
+        ? 'Sets every player’s fouls back to 0.'
+        : 'Sets every player’s minutes back to 0 and clears all yellow and red cards.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -71,6 +77,7 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
           onPress: () => {
             resetMinutes();
             resetCards();
+            if (hoops) resetFouls();
           },
         },
       ]
@@ -131,6 +138,10 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
         onField={item.onField && !isOut(item)}
         scratched={isScratched}
         card={match.cards[item.id]}
+        // Basketball shows fouls where soccer shows minutes.
+        fouls={hasRotation ? match.fouls[item.id] ?? 0 : undefined}
+        onFoul={addFoul}
+        onUnfoul={removeFoul}
         editing={editing}
         topGap={topGap}
         onEditBadge={setBadgeFor}
@@ -161,7 +172,7 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
               {teamName}
             </Text>
             <Text style={styles.headerSub}>
-              {match.roster.length} players · {field.length} on field
+              {match.roster.length} players · {field.length} on {hasRotation ? 'court' : 'field'}
             </Text>
           </View>
           <Pressable
@@ -266,7 +277,9 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
               <Text style={styles.listCap}>
                 {editing
                   ? 'Tap a badge to set a number or emoji · 🗑 removes'
-                  : 'Swipe left to scratch · right to restore'}
+                  : hasRotation
+                    ? 'Tap fouls to add one · hold to take one back · swipe to scratch'
+                    : 'Swipe left to scratch · right to restore'}
               </Text>
             ) : null
           }
@@ -300,6 +313,10 @@ type RowProps = {
   onField: boolean;
   scratched: boolean;
   card?: Card;
+  /** Basketball: fouls this game, shown instead of minutes. */
+  fouls?: number;
+  onFoul?: (id: string) => void;
+  onUnfoul?: (id: string) => void;
   editing: boolean;
   topGap: boolean;
   onEditBadge: (id: string) => void;
@@ -315,6 +332,9 @@ function RosterRow({
   onField,
   scratched,
   card,
+  fouls,
+  onFoul,
+  onUnfoul,
   editing,
   topGap,
   onEditBadge,
@@ -441,6 +461,24 @@ function RosterRow({
               hitSlop={8}
             >
               <Text style={styles.delText}>🗑</Text>
+            </Pressable>
+          ) : fouls != null ? (
+            <Pressable
+              style={[styles.foulChip, fouls >= FOUL_OUT && styles.foulChipOut]}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                onFoul?.(player.id);
+              }}
+              onLongPress={() => {
+                if (fouls === 0) return;
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                onUnfoul?.(player.id);
+              }}
+              hitSlop={6}
+            >
+              <Text style={[styles.foulText, fouls >= FOUL_OUT && styles.foulTextOut]}>
+                {fouls >= FOUL_OUT ? `${fouls} · OUT` : `${fouls} ${fouls === 1 ? 'foul' : 'fouls'}`}
+              </Text>
             </Pressable>
           ) : (
             <Text style={[styles.mins, dim && styles.dim]}>
@@ -652,6 +690,19 @@ const styles = StyleSheet.create({
     minWidth: 48,
     textAlign: 'right',
   },
+  foulChip: {
+    minWidth: 72,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    backgroundColor: theme.control,
+    borderWidth: 1,
+    borderColor: theme.controlBorder,
+    alignItems: 'center',
+  },
+  foulChipOut: { backgroundColor: theme.danger, borderColor: theme.danger },
+  foulText: { color: theme.text, fontWeight: '800', fontSize: 13, fontVariant: ['tabular-nums'] },
+  foulTextOut: { color: theme.onAccent },
   del: { paddingHorizontal: 6, paddingVertical: 2 },
   delText: { fontSize: 18 },
   empty: { paddingTop: 50, alignItems: 'center', paddingHorizontal: 20 },

@@ -4,7 +4,7 @@ import { storage, matchKey } from './storage';
 import { BENCH_Y, type TeamSize } from '../lib/formations';
 import { COURT_W, COURT_H, bballDims, bballIsManDefense, bballManSlots } from '../lib/basketball';
 import { LAX_COORD_V } from '../lib/lacrosse';
-import { emptyRotation, lineupsOf, pruneRotation } from '../lib/rotation';
+import { emptyRotation, normalizeRotation, pruneRotation } from '../lib/rotation';
 import {
   ourFormations,
   ourSlots,
@@ -206,6 +206,7 @@ type MatchStore = {
   resetStats: () => void;
   resetMinutes: () => void;
   resetCards: () => void;
+  resetFouls: () => void;
 
   movePlayer: (id: string, x: number, y: number) => void;
   setFormation: (idx: number) => void;
@@ -321,12 +322,13 @@ export const useMatch = create<MatchStore>((set, get) => {
       match.roster.forEach((p) => {
         if (match.minutes[p.id] == null) match.minutes[p.id] = 0;
       });
-      // The rotation plan only ever names current players.
+      // The rotation plan only ever names current players. normalizeRotation
+      // also converts a plan saved by the first release (starters + waves).
       match.rotation = pruneRotation(
-        match.rotation ?? emptyRotation(),
+        normalizeRotation(match.rotation),
         new Set(match.roster.map((p) => p.id))
       );
-      match.rotationStep = clamp(match.rotationStep ?? 0, 0, match.rotation.waves.length);
+      match.rotationStep = clamp(match.rotationStep ?? 0, 0, match.rotation.lineups.length - 1);
 
       // The basketball court moved from the 600x840 pitch space to a true-scale
       // 500x940 court. A match saved by an older build would have on-field
@@ -720,6 +722,10 @@ export const useMatch = create<MatchStore>((set, get) => {
       patch((m) => ({ ...m, cards: {} }));
     },
 
+    resetFouls: () => {
+      patch((m) => ({ ...m, fouls: {} }));
+    },
+
     movePlayer: (id, x, y) => {
       patch((m) => ({
         ...m,
@@ -993,14 +999,14 @@ export const useMatch = create<MatchStore>((set, get) => {
       patch((m) => ({
         ...m,
         rotation,
-        rotationStep: clamp(m.rotationStep, 0, rotation.waves.length),
+        rotationStep: clamp(m.rotationStep, 0, rotation.lineups.length - 1),
       }));
     },
 
     applyRotationLineup: (index) => {
       const m = get().match;
       if (!m) return;
-      const target = lineupsOf(m.rotation)[index];
+      const target = m.rotation.lineups[index];
       if (!target) return;
       const onRoster = new Set(m.roster.map((p) => p.id));
       const available = (id: string) =>
@@ -1013,28 +1019,12 @@ export const useMatch = create<MatchStore>((set, get) => {
       const outs = onCourt.filter((id) => !target.includes(id));
       const ins = target.filter((id) => !onCourt.includes(id) && available(id));
 
-      // Honour the planned pairs first, so each incoming player takes the spot
-      // of the player they were planned to replace; then pair up whatever is
-      // left (the coach subbed by hand in between, someone is out, …).
-      const wave = index > 0 ? m.rotation.waves[index - 1] : undefined;
-      const done = new Set<string>();
-      const swaps: [string, string][] = [];
-      wave?.out.forEach((o, i) => {
-        const inc = wave.in[i];
-        if (!inc || done.has(o) || done.has(inc)) return;
-        if (!outs.includes(o) || !ins.includes(inc)) return;
-        swaps.push([o, inc]);
-        done.add(o);
-        done.add(inc);
-      });
-      const restOut = outs.filter((id) => !done.has(id));
-      const restIn = ins.filter((id) => !done.has(id));
-      const n = Math.min(restOut.length, restIn.length);
-      for (let i = 0; i < n; i++) swaps.push([restOut[i], restIn[i]]);
-
-      swaps.forEach(([o, i]) => get().swap(o, i));
+      // Pair them up in order: each incoming player takes the spot of one
+      // going off. Works whatever happened in between (hand subs, fouls).
+      const n = Math.min(outs.length, ins.length);
+      for (let i = 0; i < n; i++) get().swap(outs[i], ins[i]);
       // Short-handed court (someone fouled out earlier): fill open spots.
-      restIn.slice(n).forEach((id) => get().bringOn(id));
+      ins.slice(n).forEach((id) => get().bringOn(id));
       patch((mm) => ({ ...mm, rotationStep: index }));
     },
 

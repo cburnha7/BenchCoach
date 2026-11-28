@@ -23,7 +23,6 @@ import { SubSheet } from '../../src/components/SubSheet';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
 import { ourFormations } from '../../src/lib/sports';
-import { lineupsOf } from '../../src/lib/rotation';
 import { DEFAULT_COLOR } from '../../src/lib/types';
 import { theme, radius, CONTROL_H } from '../../src/lib/theme';
 
@@ -144,19 +143,20 @@ export default function TeamScreen() {
   const rotationBar = (() => {
     if (!ready || !isHoops) return null;
     const { rotation, rotationStep } = match;
-    if (rotation.waves.length === 0) return null;
-    const done = rotationStep >= rotation.waves.length;
+    const waves = rotation.lineups.length - 1;
+    if (waves <= 0) return null;
+    const done = rotationStep >= waves;
     const byId = new Map(match.roster.map((p) => [p.id, p]));
     const first = (id: string) => byId.get(id)?.name.trim().split(/\s+/)[0] ?? '';
     let label: string;
     if (done) {
       label = 'Rotation done · tap to put the starters back on';
     } else {
-      const next = lineupsOf(rotation)[rotationStep + 1] ?? [];
+      const next = rotation.lineups[rotationStep + 1] ?? [];
       const onCourt = new Set(match.roster.filter((p) => p.onField).map((p) => p.id));
       const incoming = next.filter((id) => !onCourt.has(id)).map(first).filter(Boolean);
       label =
-        `Next · wave ${rotationStep + 1} of ${rotation.waves.length}` +
+        `Next · wave ${rotationStep + 1} of ${waves}` +
         (incoming.length ? ` · ${incoming.join(', ')} in` : ' · already on');
     }
     return (

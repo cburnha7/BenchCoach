@@ -1,53 +1,65 @@
-// Pre-planned sub rotations (basketball). A plan is the starting lineup plus
-// successive "waves" of swaps; within a wave, out[i] comes off for in[i]. An
-// empty string on either side of a pair is a slot the coach hasn't filled yet.
+// Pre-planned sub rotations (basketball). A plan is a list of lineups:
+// lineups[0] is the starting five, each later entry the court after the next
+// wave of subs. Storing lineups (not swaps) keeps every page independent —
+// changing wave 2 never ripples into wave 3.
 
 import type { RotationPlan } from './types';
 
-export const emptyRotation = (): RotationPlan => ({ starters: [], waves: [] });
+export const emptyRotation = (): RotationPlan => ({ lineups: [[]] });
 
 /**
- * The planned lineup at every step: [0] is the starters, [k] the court after
- * wave k-1. Always waves.length + 1 entries. Tolerant of edits upstream: an
- * "out" who isn't on the court is a no-op, as is an "in" who already is.
+ * Accept whatever shape was saved: the current { lineups }, the first
+ * release's { starters, waves } (walked into lineups), or nothing at all.
  */
-export function lineupsOf(plan: RotationPlan): string[][] {
-  const lineups: string[][] = [plan.starters.filter(Boolean)];
-  for (const w of plan.waves) {
-    const prev = lineups[lineups.length - 1];
-    const next = prev.filter((id) => !w.out.includes(id));
-    for (const id of w.in) if (id && !next.includes(id)) next.push(id);
-    lineups.push(next);
+export function normalizeRotation(raw: unknown): RotationPlan {
+  const r = raw as
+    | { lineups?: unknown; starters?: unknown; waves?: unknown }
+    | null
+    | undefined;
+  const ids = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+  if (r && Array.isArray(r.lineups)) {
+    const lineups = r.lineups.map(ids);
+    return { lineups: lineups.length ? lineups : [[]] };
   }
-  return lineups;
+  if (r && Array.isArray(r.starters)) {
+    const lineups: string[][] = [ids(r.starters)];
+    const waves = Array.isArray(r.waves) ? (r.waves as { out?: unknown; in?: unknown }[]) : [];
+    for (const w of waves) {
+      const prev = lineups[lineups.length - 1];
+      const outs = ids(w?.out);
+      const next = prev.filter((id) => !outs.includes(id));
+      for (const id of ids(w?.in)) if (!next.includes(id)) next.push(id);
+      lineups.push(next);
+    }
+    return { lineups };
+  }
+  return emptyRotation();
 }
 
 /** How many of the plan's lineups each player is in. */
 export function lineupCounts(plan: RotationPlan): Record<string, number> {
   const counts: Record<string, number> = {};
-  for (const lineup of lineupsOf(plan)) {
+  for (const lineup of plan.lineups) {
     for (const id of lineup) counts[id] = (counts[id] ?? 0) + 1;
   }
   return counts;
 }
 
-/**
- * Drop anyone no longer on the roster. A wave's pair goes as a whole when
- * either side is gone, so out[i] and in[i] stay aligned. Unfilled slots ('')
- * are kept.
- */
+/** Drop anyone no longer on the roster. */
 export function pruneRotation(plan: RotationPlan, ids: Set<string>): RotationPlan {
-  const ok = (id: string | undefined) => id === '' || (!!id && ids.has(id));
-  const starters = plan.starters.filter((id) => id && ids.has(id));
-  const waves = plan.waves.map((w) => {
-    const keep = w.out.map((o, i) => ok(o) && ok(w.in[i] ?? ''));
-    return {
-      out: w.out.filter((_, i) => keep[i]),
-      in: w.in.filter((_, i) => keep[i]),
-    };
-  });
-  return { starters, waves };
+  return { lineups: plan.lineups.map((l) => l.filter((id) => ids.has(id))) };
+}
+
+/** Who comes off and who goes on between lineup k-1 and lineup k. */
+export function waveDiff(plan: RotationPlan, k: number): { out: string[]; in: string[] } {
+  const before = plan.lineups[k - 1] ?? [];
+  const after = plan.lineups[k] ?? [];
+  return {
+    out: before.filter((id) => !after.includes(id)),
+    in: after.filter((id) => !before.includes(id)),
+  };
 }
 
 export const rotationIsEmpty = (plan: RotationPlan) =>
-  plan.starters.length === 0 && plan.waves.length === 0;
+  plan.lineups.length <= 1 && (plan.lineups[0]?.length ?? 0) === 0;
