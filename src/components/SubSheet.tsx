@@ -31,6 +31,7 @@ type Props = {
 export function SubSheet({ outId, slot, onClose, color }: Props) {
   const match = useMatch((s) => s.match);
   const queueSub = useMatch((s) => s.queueSub);
+  const swap = useMatch((s) => s.swap);
   const dropQueued = useMatch((s) => s.dropQueued);
   const bringOnAt = useMatch((s) => s.bringOnAt);
   const giveCard = useMatch((s) => s.giveCard);
@@ -83,6 +84,7 @@ export function SubSheet({ outId, slot, onClose, color }: Props) {
   const pick = (inId: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (bringingOn && slot) bringOnAt(inId, slot.x, slot.y);
+    else if (out && isHoops) swap(out.id, inId); // basketball: no queue
     else if (out) queueSub(out.id, inId);
     onClose();
   };

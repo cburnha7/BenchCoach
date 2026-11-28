@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScanSheet } from './ScanSheet';
 import { BadgeSheet } from './BadgeSheet';
 import { StatsSheet } from './StatsSheet';
+import { RotationPlanner } from './RotationPlanner';
 import { useMatch } from '../store/useMatch';
 import { badgeLabel, formatClock, type Card, type Player } from '../lib/types';
 import { theme, radius, mix } from '../lib/theme';
@@ -83,8 +84,12 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
   // the app screen behind this one is silently dropped by iOS.
   const [badgeFor, setBadgeFor] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
+  // Basketball gets a second tab: the pre-planned sub rotation.
+  const [tab, setTab] = useState<'squad' | 'rotation'>('squad');
 
   if (!match) return null;
+  const hasRotation = match.sport === 'basketball';
+  const showRotation = hasRotation && tab === 'rotation';
 
   const submit = () => {
     if (!name.trim()) return;
@@ -166,24 +171,51 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
           >
             <Text style={styles.editText}>Stats</Text>
           </Pressable>
-          <Pressable
-            onPress={() => setEditing((e) => !e)}
-            hitSlop={10}
-            style={[styles.editBtn, styles.editBtnGap, editing && styles.editBtnOn]}
-          >
-            <Text style={[styles.editText, editing && styles.editTextOn]}>
-              {editing ? 'Done' : 'Edit'}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={confirmResetMinutes}
-            hitSlop={10}
-            style={[styles.editBtn, styles.editBtnGap]}
-          >
-            <Text style={styles.editText}>Reset</Text>
-          </Pressable>
+          {!showRotation && (
+            <>
+              <Pressable
+                onPress={() => setEditing((e) => !e)}
+                hitSlop={10}
+                style={[styles.editBtn, styles.editBtnGap, editing && styles.editBtnOn]}
+              >
+                <Text style={[styles.editText, editing && styles.editTextOn]}>
+                  {editing ? 'Done' : 'Edit'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={confirmResetMinutes}
+                hitSlop={10}
+                style={[styles.editBtn, styles.editBtnGap]}
+              >
+                <Text style={styles.editText}>Reset</Text>
+              </Pressable>
+            </>
+          )}
         </View>
 
+        {hasRotation && (
+          <View style={styles.tabs}>
+            {(['squad', 'rotation'] as const).map((t) => {
+              const on = tab === t;
+              return (
+                <Pressable
+                  key={t}
+                  style={[styles.tabBtn, on && styles.tabOn]}
+                  onPress={() => setTab(t)}
+                >
+                  <Text style={[styles.tabText, on && styles.tabTextOn]}>
+                    {t === 'squad' ? 'Squad' : 'Rotation'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {showRotation ? (
+          <RotationPlanner color={color} />
+        ) : (
+        <>
         {editing && (
           <>
             <Pressable style={styles.scanBtn} onPress={() => setScanning(true)}>
@@ -239,6 +271,8 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
             ) : null
           }
         />
+        </>
+        )}
 
         <ScanSheet
           visible={scanning}
@@ -464,6 +498,21 @@ const styles = StyleSheet.create({
   editBtnOn: { backgroundColor: theme.text, borderColor: theme.text },
   editText: { color: theme.text, fontWeight: '700', fontSize: 14 },
   editTextOn: { color: theme.bg },
+  tabs: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginTop: 10,
+    height: 38,
+    borderRadius: radius.md,
+    backgroundColor: theme.control,
+    borderWidth: 1,
+    borderColor: theme.controlBorder,
+    overflow: 'hidden',
+  },
+  tabBtn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tabOn: { backgroundColor: theme.text },
+  tabText: { color: theme.text, fontWeight: '800', fontSize: 14 },
+  tabTextOn: { color: theme.bg },
   scanBtn: {
     flexDirection: 'row',
     alignItems: 'center',

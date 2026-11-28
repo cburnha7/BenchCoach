@@ -47,6 +47,12 @@ export type QueuedSub = {
   in: string;
 };
 
+/** One planned wave of subs: out[i] comes off for in[i]. '' = not chosen yet. */
+export type RotationWave = { out: string[]; in: string[] };
+
+/** A pre-planned sub rotation: the starting lineup, then successive waves. */
+export type RotationPlan = { starters: string[]; waves: RotationWave[] };
+
 /** Opponent shadow team, drawn mirrored on the far half. */
 export type OpponentState = {
   on: boolean;
@@ -154,6 +160,10 @@ export type MatchState = {
   penalties: Record<string, number[]>;
   scratched: string[];
   queue: QueuedSub[];
+  /** Pre-planned sub rotation (basketball): starters plus waves of swaps. */
+  rotation: RotationPlan;
+  /** Which planned lineup is on the court: 0 = starters, k = after wave k. */
+  rotationStep: number;
   formationIdx: number;
   /** Basketball only: whole court (transition), or a single-hoop half court. */
   courtMode: 'full' | 'half';

@@ -4,6 +4,7 @@ import { storage, matchKey } from './storage';
 import { BENCH_Y, type TeamSize } from '../lib/formations';
 import { COURT_W, COURT_H, bballDims, bballIsManDefense, bballManSlots } from '../lib/basketball';
 import { LAX_COORD_V } from '../lib/lacrosse';
+import { emptyRotation, lineupsOf, pruneRotation } from '../lib/rotation';
 import {
   ourFormations,
   ourSlots,
@@ -23,6 +24,7 @@ import {
   type PassArrow,
   type Player,
   type QueuedSub,
+  type RotationPlan,
   type Side,
   type Sport,
 } from '../lib/types';
@@ -133,6 +135,8 @@ function emptyMatch(teamId: string, size: TeamSize, sport: Sport): MatchState {
     penalties: {},
     scratched: [],
     queue: [],
+    rotation: emptyRotation(),
+    rotationStep: 0,
     formationIdx: 0,
     courtMode: 'full',
     side: 'offense',
@@ -220,6 +224,15 @@ type MatchStore = {
   runQueued: (index: number) => void;
   runAllQueued: () => void;
 
+  // Pre-planned rotation
+  setRotation: (plan: RotationPlan) => void;
+  /**
+   * Put the plan's lineup #index on the court (0 = starters) and point the
+   * rotation at it. Anyone unavailable (scratched, fouled out, sent off) is
+   * skipped, and whoever is in their spot stays on.
+   */
+  applyRotationLineup: (index: number) => void;
+
   // Tactics layer
   tapForBall: (id: string) => void;
   clearBoard: () => void;
@@ -287,6 +300,9 @@ export const useMatch = create<MatchStore>((set, get) => {
             ourFormations(sport, size, base.courtMode ?? 'full', base.side ?? 'offense').length - 1
           )
         ),
+        // Basketball subs are instant, so a queue saved by an older build has
+        // no button to run it — drop it rather than leave discs ringed.
+        queue: sport === 'basketball' ? [] : base.queue ?? [],
         // The tactics board starts clean each session.
         arrows: [],
         ghosts: [],
@@ -305,6 +321,12 @@ export const useMatch = create<MatchStore>((set, get) => {
       match.roster.forEach((p) => {
         if (match.minutes[p.id] == null) match.minutes[p.id] = 0;
       });
+      // The rotation plan only ever names current players.
+      match.rotation = pruneRotation(
+        match.rotation ?? emptyRotation(),
+        new Set(match.roster.map((p) => p.id))
+      );
+      match.rotationStep = clamp(match.rotationStep ?? 0, 0, match.rotation.waves.length);
 
       // The basketball court moved from the 600x840 pitch space to a true-scale
       // 500x940 court. A match saved by an older build would have on-field
@@ -474,6 +496,10 @@ export const useMatch = create<MatchStore>((set, get) => {
           penalties,
           scratched: m.scratched.filter((s) => s !== id),
           queue: m.queue.filter((q) => q.out !== id && q.in !== id),
+          rotation: pruneRotation(
+            m.rotation,
+            new Set(m.roster.filter((p) => p.id !== id).map((p) => p.id))
+          ),
         };
       });
     },
@@ -959,6 +985,57 @@ export const useMatch = create<MatchStore>((set, get) => {
       while (get().match!.queue.length > 0 && guard-- > 0) {
         get().runQueued(0);
       }
+    },
+
+    // ---------------- pre-planned rotation ----------------
+
+    setRotation: (rotation) => {
+      patch((m) => ({
+        ...m,
+        rotation,
+        rotationStep: clamp(m.rotationStep, 0, rotation.waves.length),
+      }));
+    },
+
+    applyRotationLineup: (index) => {
+      const m = get().match;
+      if (!m) return;
+      const target = lineupsOf(m.rotation)[index];
+      if (!target) return;
+      const onRoster = new Set(m.roster.map((p) => p.id));
+      const available = (id: string) =>
+        onRoster.has(id) &&
+        !m.scratched.includes(id) &&
+        m.cards[id] !== 'red' &&
+        (m.fouls[id] ?? 0) < FOUL_OUT &&
+        !isFouledOutLax(m.penalties[id]);
+      const onCourt = m.roster.filter((p) => p.onField).map((p) => p.id);
+      const outs = onCourt.filter((id) => !target.includes(id));
+      const ins = target.filter((id) => !onCourt.includes(id) && available(id));
+
+      // Honour the planned pairs first, so each incoming player takes the spot
+      // of the player they were planned to replace; then pair up whatever is
+      // left (the coach subbed by hand in between, someone is out, …).
+      const wave = index > 0 ? m.rotation.waves[index - 1] : undefined;
+      const done = new Set<string>();
+      const swaps: [string, string][] = [];
+      wave?.out.forEach((o, i) => {
+        const inc = wave.in[i];
+        if (!inc || done.has(o) || done.has(inc)) return;
+        if (!outs.includes(o) || !ins.includes(inc)) return;
+        swaps.push([o, inc]);
+        done.add(o);
+        done.add(inc);
+      });
+      const restOut = outs.filter((id) => !done.has(id));
+      const restIn = ins.filter((id) => !done.has(id));
+      const n = Math.min(restOut.length, restIn.length);
+      for (let i = 0; i < n; i++) swaps.push([restOut[i], restIn[i]]);
+
+      swaps.forEach(([o, i]) => get().swap(o, i));
+      // Short-handed court (someone fouled out earlier): fill open spots.
+      restIn.slice(n).forEach((id) => get().bringOn(id));
+      patch((mm) => ({ ...mm, rotationStep: index }));
     },
 
     // ---------------- tactics layer ----------------

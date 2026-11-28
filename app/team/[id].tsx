@@ -23,6 +23,7 @@ import { SubSheet } from '../../src/components/SubSheet';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
 import { ourFormations } from '../../src/lib/sports';
+import { lineupsOf } from '../../src/lib/rotation';
 import { DEFAULT_COLOR } from '../../src/lib/types';
 import { theme, radius, CONTROL_H } from '../../src/lib/theme';
 
@@ -54,6 +55,7 @@ export default function TeamScreen() {
   const setFormation = useMatch((s) => s.setFormation);
   const setOpponentFormation = useMatch((s) => s.setOpponentFormation);
   const toggleOpponent = useMatch((s) => s.toggleOpponent);
+  const applyRotationLineup = useMatch((s) => s.applyRotationLineup);
   const runAllQueued = useMatch((s) => s.runAllQueued);
   const resetPositions = useMatch((s) => s.resetPositions);
   const clearBoard = useMatch((s) => s.clearBoard);
@@ -135,6 +137,39 @@ export default function TeamScreen() {
     if (m.side === 'defense') setFormation(i);
     else setOpponentFormation(i);
   };
+
+  // Basketball: the pre-planned rotation's "Next" bar. Shows the next wave's
+  // incoming players; one tap puts that lineup on the court (instant subs).
+  // Once every wave has run it offers to put the starters back on.
+  const rotationBar = (() => {
+    if (!ready || !isHoops) return null;
+    const { rotation, rotationStep } = match;
+    if (rotation.waves.length === 0) return null;
+    const done = rotationStep >= rotation.waves.length;
+    const byId = new Map(match.roster.map((p) => [p.id, p]));
+    const first = (id: string) => byId.get(id)?.name.trim().split(/\s+/)[0] ?? '';
+    let label: string;
+    if (done) {
+      label = 'Rotation done · tap to put the starters back on';
+    } else {
+      const next = lineupsOf(rotation)[rotationStep + 1] ?? [];
+      const onCourt = new Set(match.roster.filter((p) => p.onField).map((p) => p.id));
+      const incoming = next.filter((id) => !onCourt.has(id)).map(first).filter(Boolean);
+      label =
+        `Next · wave ${rotationStep + 1} of ${rotation.waves.length}` +
+        (incoming.length ? ` · ${incoming.join(', ')} in` : ' · already on');
+    }
+    return (
+      <Pressable
+        style={({ pressed }) => [styles.nextBar, done && styles.nextBarDone, pressed && styles.pressed]}
+        onPress={() => applyRotationLineup(done ? 0 : rotationStep + 1)}
+      >
+        <Text style={[styles.nextBarText, done && styles.nextBarTextDone]} numberOfLines={1}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  })();
 
   // Shared controls, reused between the tablet (one row) and phone layouts.
   const gearBtn = (
@@ -336,11 +371,7 @@ export default function TeamScreen() {
               </View>
             </View>
 
-            {queued > 0 && (
-              <Pressable style={styles.sendEmTop} onPress={runAllQueued}>
-                <Text style={styles.sendEmTopText}>Send Em · {queued} queued</Text>
-              </Pressable>
-            )}
+            {rotationBar}
           </View>
         ) : null
       ) : wide ? (
@@ -577,15 +608,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   segFillBtn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  /** Run-subs bar above the court, shown only when subs are queued. */
-  sendEmTop: {
-    height: CONTROL_H,
+  /** Rotation "Next" bar above the court, shown while a plan has waves. */
+  nextBar: {
+    height: TOP_BTN_H,
     borderRadius: radius.md,
-    backgroundColor: theme.queued,
+    backgroundColor: theme.live,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 12,
   },
-  sendEmTopText: { color: theme.bg, fontWeight: '800', fontSize: 15 },
+  nextBarDone: { backgroundColor: theme.control, borderWidth: 1, borderColor: theme.controlBorder },
+  nextBarText: { color: theme.onAccent, fontWeight: '800', fontSize: 14 },
+  nextBarTextDone: { color: theme.textDim },
   gear: {
     width: 54,
     height: CONTROL_H,
