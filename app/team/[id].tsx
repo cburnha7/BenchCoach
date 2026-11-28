@@ -26,6 +26,9 @@ import { ourFormations } from '../../src/lib/sports';
 import { DEFAULT_COLOR } from '../../src/lib/types';
 import { theme, radius, CONTROL_H } from '../../src/lib/theme';
 
+/** Height of the basketball top-row buttons: shorter than CONTROL_H (46). */
+const TOP_BTN_H = 38;
+
 /**
  * Past this width every control fits on one line, so both bars and the footer
  * collapse into a single row and the field takes the rest of the screen.
@@ -50,6 +53,7 @@ export default function TeamScreen() {
   const unload = useMatch((s) => s.unload);
   const setFormation = useMatch((s) => s.setFormation);
   const setOpponentFormation = useMatch((s) => s.setOpponentFormation);
+  const toggleOpponent = useMatch((s) => s.toggleOpponent);
   const runAllQueued = useMatch((s) => s.runAllQueued);
   const resetPositions = useMatch((s) => s.resetPositions);
   const clearBoard = useMatch((s) => s.clearBoard);
@@ -250,12 +254,94 @@ export default function TeamScreen() {
       />
 
       {isHoops ? (
-        /* Basketball is a simple play board: no clock or score. Subs are run
-           from this bar, which only appears when some are queued. */
-        queued > 0 ? (
-          <Pressable style={styles.sendEmTop} onPress={runAllQueued}>
-            <Text style={styles.sendEmTopText}>Send Em · {queued} queued</Text>
-          </Pressable>
+        /* Basketball is a simple play board: no clock or score. Two rows of
+           four compact buttons sit above the court:
+             Roster | Opponents | Trace | Reset
+             Full | Half | Offense | Defense
+           Opponents and Trace are on/off toggles (they used to live behind the
+           gear). Subs run from the Send Em bar, shown only when some are queued. */
+        ready ? (
+          <View style={styles.hoopsTop}>
+            <View style={styles.hoopsRow}>
+              <Pressable
+                style={({ pressed }) => [styles.topBtn, pressed && styles.pressed]}
+                onPress={() => setRosterOpen(true)}
+              >
+                <Text style={styles.topBtnText}>Roster</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.topBtn,
+                  match.opponent.on && styles.topBtnOn,
+                  pressed && styles.pressed,
+                ]}
+                onPress={toggleOpponent}
+              >
+                <Text style={[styles.topBtnText, match.opponent.on && styles.topBtnTextOn]}>
+                  Opponents
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.topBtn,
+                  trailsOn && styles.topBtnOn,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => setTrailsOn((on) => !on)}
+              >
+                <Text style={[styles.topBtnText, trailsOn && styles.topBtnTextOn]}>
+                  Trace
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.topBtn, pressed && styles.pressed]}
+                onPress={resetField}
+              >
+                <Text style={styles.topBtnText}>Reset</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.hoopsRow}>
+              <View style={[styles.segFill, styles.segFillTop]}>
+                {(['full', 'half'] as const).map((mode) => {
+                  const on = courtMode === mode;
+                  return (
+                    <Pressable
+                      key={mode}
+                      style={[styles.segFillBtn, on && styles.segOn]}
+                      onPress={() => setCourtMode(mode)}
+                    >
+                      <Text style={[styles.segText, on && styles.segTextOn]}>
+                        {mode === 'full' ? 'Full' : 'Half'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={[styles.segFill, styles.segFillTop]}>
+                {(['offense', 'defense'] as const).map((s) => {
+                  const on = side === s;
+                  return (
+                    <Pressable
+                      key={s}
+                      style={[styles.segFillBtn, on && styles.segOn]}
+                      onPress={() => setSide(s)}
+                    >
+                      <Text style={[styles.segText, on && styles.segTextOn]}>
+                        {s === 'offense' ? 'Offense' : 'Defense'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {queued > 0 && (
+              <Pressable style={styles.sendEmTop} onPress={runAllQueued}>
+                <Text style={styles.sendEmTopText}>Send Em · {queued} queued</Text>
+              </Pressable>
+            )}
+          </View>
         ) : null
       ) : wide ? (
         /* Tablet top row: the things that sit on top on phone — the clock and
@@ -298,47 +384,11 @@ export default function TeamScreen() {
       />
 
       {isHoops ? (
-        /* Basketball board controls, three rows:
-             Full/Half | Offense/Defense   (equal halves)
-             Offense formation | Defense formation
-             Roster | gear | Reset */
+        /* Basketball bottom: just the two formation pickers. Everything else
+           (Roster / Opponents / Trace / Reset and the court toggles) sits in the
+           two rows above the court; no gear, since nothing would be left in it. */
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
-            <View style={styles.hoopsRow}>
-              <View style={styles.segFill}>
-                {(['full', 'half'] as const).map((mode) => {
-                  const on = courtMode === mode;
-                  return (
-                    <Pressable
-                      key={mode}
-                      style={[styles.segFillBtn, on && styles.segOn]}
-                      onPress={() => setCourtMode(mode)}
-                    >
-                      <Text style={[styles.segText, on && styles.segTextOn]}>
-                        {mode === 'full' ? 'Full' : 'Half'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={styles.segFill}>
-                {(['offense', 'defense'] as const).map((s) => {
-                  const on = side === s;
-                  return (
-                    <Pressable
-                      key={s}
-                      style={[styles.segFillBtn, on && styles.segOn]}
-                      onPress={() => setSide(s)}
-                    >
-                      <Text style={[styles.segText, on && styles.segTextOn]}>
-                        {s === 'offense' ? 'Offense' : 'Defense'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
             <View style={styles.hoopsRow}>
               <FormationPicker
                 fill
@@ -356,12 +406,6 @@ export default function TeamScreen() {
                 onSelect={setDefenseSet}
                 title="Defense formation"
               />
-            </View>
-
-            <View style={styles.hoopsRow}>
-              {rosterButton(styles.footerBtn)}
-              {gearBtn}
-              {resetBtn}
             </View>
           </View>
         ) : null
@@ -500,7 +544,25 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: theme.text },
   segText: { color: theme.text, fontWeight: '800', fontSize: 15 },
   segTextOn: { color: theme.bg },
-  /** Basketball board controls: three equal-gap rows below the court. */
+  /** Basketball: two rows of four compact buttons above the court. */
+  hoopsTop: { paddingHorizontal: 12, paddingTop: 8, gap: 8 },
+  /** One of the four equal buttons in the top row, a touch shorter than the
+   *  standard control so the two rows don't eat into the court. */
+  topBtn: {
+    flex: 1,
+    height: TOP_BTN_H,
+    borderRadius: radius.md,
+    backgroundColor: theme.control,
+    borderWidth: 1,
+    borderColor: theme.controlBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topBtnOn: { backgroundColor: theme.text, borderColor: theme.text },
+  topBtnText: { color: theme.text, fontWeight: '800', fontSize: 14 },
+  topBtnTextOn: { color: theme.bg },
+  segFillTop: { height: TOP_BTN_H },
+  /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
   /** A segmented toggle that fills its half of the row with two equal buttons. */
@@ -517,8 +579,6 @@ const styles = StyleSheet.create({
   segFillBtn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   /** Run-subs bar above the court, shown only when subs are queued. */
   sendEmTop: {
-    marginHorizontal: 12,
-    marginTop: 6,
     height: CONTROL_H,
     borderRadius: radius.md,
     backgroundColor: theme.queued,
