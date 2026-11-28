@@ -32,7 +32,6 @@ export function RotationPlanner({ color }: Props) {
   const { width } = useWindowDimensions();
   const match = useMatch((s) => s.match);
   const setRotation = useMatch((s) => s.setRotation);
-  const applyRotationLineup = useMatch((s) => s.applyRotationLineup);
   const scrollRef = useRef<ScrollView>(null);
   // A page to jump to once the pager has laid out a newly added wave.
   const pendingPage = useRef<number | null>(null);
@@ -129,7 +128,7 @@ export function RotationPlanner({ color }: Props) {
   const onCourtNow = match.rotationStep;
   const pageLabel = (i: number) => (i === 0 ? 'Starters' : `Wave ${i}`);
 
-  const row = (p: Player, on: boolean, k: number) => {
+  const row = (p: Player, on: boolean, k: number, slot?: number) => {
     const off = unavailable.has(p.id);
     const pending = pendingIn === p.id;
     const n = counts[p.id] ?? 0;
@@ -144,6 +143,7 @@ export function RotationPlanner({ color }: Props) {
         onPress={() => (on ? takeOff(k, p.id) : putOn(k, p.id))}
       >
         {on && <View style={[styles.accentBar, { backgroundColor: color }]} />}
+        {slot != null && <Text style={styles.slotNo}>{slot}</Text>}
         <View
           style={[
             styles.badge,
@@ -162,24 +162,6 @@ export function RotationPlanner({ color }: Props) {
             {n}/{lineups.length}
           </Text>
         )}
-      </Pressable>
-    );
-  };
-
-  const applyBtn = (k: number) => {
-    const here = onCourtNow === k;
-    return (
-      <Pressable
-        style={[styles.applyBtn, here && styles.applyBtnHere]}
-        disabled={here}
-        onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          applyRotationLineup(k);
-        }}
-      >
-        <Text style={[styles.applyText, here && styles.applyTextHere]}>
-          {here ? 'On the court now ✓' : k === 0 ? 'Put the starters on' : 'Put this lineup on'}
-        </Text>
       </Pressable>
     );
   };
@@ -225,7 +207,7 @@ export function RotationPlanner({ color }: Props) {
             {lineup.length > size ? ' · too many' : ''}
           </Text>
         </View>
-        {court.length ? court.map((p) => row(p, true, k)) : (
+        {court.length ? court.map((p, i) => row(p, true, k, i + 1)) : (
           <Text style={styles.none}>Tap bench players to put them on.</Text>
         )}
 
@@ -237,9 +219,8 @@ export function RotationPlanner({ color }: Props) {
         </View>
         {bench.length ? bench.map((p) => row(p, false, k)) : <Text style={styles.none}>Nobody</Text>}
 
-        {applyBtn(k)}
         {isLast && (
-          <View style={styles.addRow}>
+          <View style={[styles.addRow, styles.addRowGap]}>
             <Pressable style={[styles.addWave, styles.addWaveHalf]} onPress={() => addWave(k)}>
               <Text style={styles.addWaveText}>+ Next wave</Text>
             </Pressable>
@@ -395,17 +376,17 @@ const styles = StyleSheet.create({
   },
   countZero: { color: theme.queued },
   pendingText: { color: theme.live, fontSize: 12, fontWeight: '800', textTransform: 'uppercase' },
-  applyBtn: {
-    marginTop: 10,
-    paddingVertical: 13,
-    borderRadius: radius.lg,
-    backgroundColor: theme.live,
-    alignItems: 'center',
+  slotNo: {
+    color: theme.textDim,
+    fontSize: 14,
+    fontWeight: '800',
+    width: 14,
+    textAlign: 'center',
+    marginRight: -4,
+    fontVariant: ['tabular-nums'],
   },
-  applyBtnHere: { backgroundColor: theme.control, borderWidth: 1, borderColor: theme.live },
-  applyText: { color: theme.onAccent, fontWeight: '800', fontSize: 15 },
-  applyTextHere: { color: theme.live },
   addRow: { flexDirection: 'row', gap: 8 },
+  addRowGap: { marginTop: 10 },
   addWave: {
     paddingVertical: 12,
     borderRadius: radius.lg,

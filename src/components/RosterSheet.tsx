@@ -112,13 +112,16 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
   const isOut = (p: Player) =>
     scratchedSet.has(p.id) || match.cards[p.id] === 'red';
 
-  const field = match.roster
-    .filter((p) => p.onField && !isOut(p))
-    .sort(byMinutesDesc);
-  const bench = match.roster
-    .filter((p) => !p.onField && !isOut(p))
-    .sort(byMinutesDesc);
-  const out = match.roster.filter(isOut).sort(byMinutesDesc);
+  // Basketball's Squad list is just the players and their fouls — no court /
+  // bench split (the Rotation tab owns lineups). Soccer groups field first.
+  const byName = (a: Player, b: Player) => a.name.localeCompare(b.name);
+  const field = hasRotation
+    ? match.roster.filter((p) => !isOut(p)).sort(byName)
+    : match.roster.filter((p) => p.onField && !isOut(p)).sort(byMinutesDesc);
+  const bench = hasRotation
+    ? []
+    : match.roster.filter((p) => !p.onField && !isOut(p)).sort(byMinutesDesc);
+  const out = match.roster.filter(isOut).sort(hasRotation ? byName : byMinutesDesc);
   const data = [...field, ...bench, ...out];
 
   // Ids that start a new group, so we can nudge a little air above them.
@@ -135,7 +138,7 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
         player={item}
         minutes={mins(item)}
         color={color}
-        onField={item.onField && !isOut(item)}
+        onField={!hasRotation && item.onField && !isOut(item)}
         scratched={isScratched}
         card={match.cards[item.id]}
         // Basketball shows fouls where soccer shows minutes.
@@ -172,7 +175,7 @@ export function RosterSheet({ visible, onClose, teamName, color }: Props) {
               {teamName}
             </Text>
             <Text style={styles.headerSub}>
-              {match.roster.length} players · {field.length} on {hasRotation ? 'court' : 'field'}
+              {match.roster.length} players{hasRotation ? '' : ` · ${field.length} on field`}
             </Text>
           </View>
           <Pressable
