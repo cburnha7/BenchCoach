@@ -21,6 +21,7 @@ import { GameSheet } from '../../src/components/GameSheet';
 import { RosterSheet } from '../../src/components/RosterSheet';
 import { SubSheet } from '../../src/components/SubSheet';
 import { SlideToggle } from '../../src/components/SlideToggle';
+import { FlipChip } from '../../src/components/FlipChip';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
 import { ourFormations } from '../../src/lib/sports';
@@ -323,10 +324,11 @@ export default function TeamScreen() {
         ready ? (
           <View style={styles.hoopsTop}>
             {/* Two kinds of control, styled apart on purpose: Roster and Reset
-                are raised rectangular BUTTONS (they do something); Opponents,
-                Trace and Full/Half are iPhone-style switches (they hold a
-                state). Offense/Defense, the same switch, sits at the bottom
-                beside the formation pickers it drives. */}
+                are raised rectangular BUTTONS (they do something); Opponents
+                and Trace are iPhone-style switches (on/off); Full/Half is a
+                flip chip (a choice between two, tap to swap). Offense/Defense,
+                another flip chip, sits at the bottom beside the formation
+                pickers it drives. */}
             <View style={styles.hoopsRow}>
               <Pressable
                 style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
@@ -364,10 +366,9 @@ export default function TeamScreen() {
                 onToggle={() => setTrailsOn((on) => !on)}
                 style={styles.toggleCell}
               />
-              <SlideToggle
-                ends={['Full', 'Half']}
-                on={courtMode === 'half'}
-                onToggle={() => setCourtMode(courtMode === 'half' ? 'full' : 'half')}
+              <FlipChip
+                value={courtMode === 'half' ? 'Half court' : 'Full court'}
+                onFlip={() => setCourtMode(courtMode === 'half' ? 'full' : 'half')}
                 style={styles.toggleCell}
               />
             </View>
@@ -422,10 +423,9 @@ export default function TeamScreen() {
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.hoopsRow}>
-              <SlideToggle
-                ends={['Off', 'Def']}
-                on={side === 'defense'}
-                onToggle={() => setSide(side === 'defense' ? 'offense' : 'defense')}
+              <FlipChip
+                value={side === 'defense' ? 'Defense' : 'Offense'}
+                onFlip={() => setSide(side === 'defense' ? 'offense' : 'defense')}
                 style={styles.toggleCellTall}
               />
               <FormationPicker

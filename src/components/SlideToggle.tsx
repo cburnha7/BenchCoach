@@ -20,21 +20,16 @@ type Props = {
   /** Thumb on the right: "on" for a switch, the right-hand end for `ends`. */
   on: boolean;
   onToggle: () => void;
-  /** On/off switch: a caption above the track. */
-  label?: string;
-  /** Two-ended toggle: labels either side of the track; the thumb sits at the chosen end. */
-  ends?: [string, string];
+  label: string;
   style?: StyleProp<ViewStyle>;
 };
 
 /**
- * A sliding toggle, the same widget for every state control on the basketball
- * bar so they all read as toggles: an iPhone-style switch (green fill, white
- * thumb when the thumb is on the right). On/off switches put the label on the
- * left and the switch on the right; two-ended ones (Full/Half,
- * Offense/Defense) flank it with both labels and brighten the chosen one.
+ * An on/off switch for the basketball bar: iPhone-style (green fill, white
+ * thumb slides right when on), label on the left. Two-way choices use
+ * FlipChip instead, so they don't read as on/off.
  */
-export function SlideToggle({ on, onToggle, label, ends, style }: Props) {
+export function SlideToggle({ on, onToggle, label, style }: Props) {
   const x = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(x, { toValue: on ? 1 : 0, duration: 160, useNativeDriver: true }).start();
@@ -58,24 +53,12 @@ export function SlideToggle({ on, onToggle, label, ends, style }: Props) {
       }}
       hitSlop={4}
     >
-      {ends ? (
-        <View style={styles.endsRow}>
-          <Text style={[styles.end, !on && styles.endOn]} numberOfLines={1}>
-            {ends[0]}
-          </Text>
-          {track}
-          <Text style={[styles.end, on && styles.endOn]} numberOfLines={1}>
-            {ends[1]}
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.labelRow}>
-          <Text style={[styles.end, on && styles.endOn]} numberOfLines={1}>
-            {label}
-          </Text>
-          {track}
-        </View>
-      )}
+      <View style={styles.labelRow}>
+        <Text style={[styles.end, on && styles.endOn]} numberOfLines={1}>
+          {label}
+        </Text>
+        {track}
+      </View>
     </Pressable>
   );
 }
@@ -117,7 +100,6 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 6,
   },
-  endsRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   end: { color: theme.textDim, fontSize: 13, fontWeight: '700', flexShrink: 1 },
   endOn: { color: theme.text },
 });
