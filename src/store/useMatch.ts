@@ -1025,7 +1025,18 @@ export const useMatch = create<MatchStore>((set, get) => {
       for (let i = 0; i < n; i++) get().swap(outs[i], ins[i]);
       // Short-handed court (someone fouled out earlier): fill open spots.
       ins.slice(n).forEach((id) => get().bringOn(id));
-      patch((mm) => ({ ...mm, rotationStep: index }));
+      // Positions 1–5 mean something on the board: lineup[i] stands on
+      // formation slot i (and that becomes their Reset spot).
+      patch((mm) => {
+        const slots = slotsOf(mm);
+        const roster = mm.roster.map((p) => {
+          if (!p.onField) return p;
+          const i = target.indexOf(p.id);
+          const slot = i >= 0 ? slots[i] : undefined;
+          return slot ? { ...p, x: slot.x, y: slot.y, homeX: slot.x, homeY: slot.y } : p;
+        });
+        return { ...mm, roster, rotationStep: index };
+      });
     },
 
     // ---------------- tactics layer ----------------

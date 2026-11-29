@@ -178,21 +178,37 @@ export default function TeamScreen() {
       target = 0;
       title = 'All waves done · tap to start over from Wave 1';
     }
-    const incoming = L[target]
-      .filter((id) => !onCourt.has(id) && available(id))
-      .map(first)
-      .filter(Boolean);
-    const label = done
-      ? title
-      : `${title}${incoming.length ? ` · ${incoming.join(', ')} in` : ' · already on'}`;
+    // The changes this tap makes, as a list: who comes off, who comes on
+    // (and to which position), and who on the floor moves position.
+    const next = L[target];
+    const cur = L[rotationStep] ?? [];
+    const offs = [...onCourt].filter((id) => !next.includes(id)).map(first).filter(Boolean);
+    const ons = next
+      .map((id, i) => ({ id, pos: i + 1 }))
+      .filter(({ id }) => !onCourt.has(id) && available(id))
+      .map(({ id, pos }) => `${first(id)} to ${pos}`);
+    const moves = next
+      .map((id, i) => ({ id, to: i + 1, from: cur.indexOf(id) + 1 }))
+      .filter(({ id, from, to }) => onCourt.has(id) && from > 0 && from !== to)
+      .map(({ id, from, to }) => `${first(id)} ${from}→${to}`);
+    const parts: string[] = [];
+    if (offs.length) parts.push(`${offs.join(', ')} off`);
+    if (ons.length) parts.push(ons.join(', '));
+    if (moves.length) parts.push(moves.join(', '));
+    const detail = parts.length ? parts.join(' · ') : 'already on the floor';
     return (
       <Pressable
         style={({ pressed }) => [styles.nextBar, done && styles.nextBarDone, pressed && styles.pressed]}
         onPress={() => applyRotationLineup(target)}
       >
-        <Text style={[styles.nextBarText, done && styles.nextBarTextDone]} numberOfLines={1}>
-          {label}
+        <Text style={[styles.nextBarTitle, done && styles.nextBarTextDone]} numberOfLines={1}>
+          {title}
         </Text>
+        {!done && (
+          <Text style={styles.nextBarText} numberOfLines={2}>
+            {detail}
+          </Text>
+        )}
       </Pressable>
     );
   })();
@@ -613,16 +629,26 @@ const styles = StyleSheet.create({
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
   /** Rotation "Next" bar above the court, shown while a plan has waves. */
   nextBar: {
-    height: TOP_BTN_H,
+    minHeight: TOP_BTN_H,
     borderRadius: radius.md,
     backgroundColor: theme.live,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 1,
   },
   nextBarDone: { backgroundColor: theme.control, borderWidth: 1, borderColor: theme.controlBorder },
-  nextBarText: { color: theme.onAccent, fontWeight: '800', fontSize: 14 },
-  nextBarTextDone: { color: theme.textDim },
+  nextBarTitle: {
+    color: theme.onAccent,
+    fontWeight: '800',
+    fontSize: 11,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    opacity: 0.9,
+  },
+  nextBarText: { color: theme.onAccent, fontWeight: '800', fontSize: 14, textAlign: 'center' },
+  nextBarTextDone: { color: theme.textDim, textTransform: 'none', fontSize: 14, letterSpacing: 0 },
   gear: {
     width: 54,
     height: CONTROL_H,
