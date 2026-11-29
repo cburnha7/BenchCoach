@@ -157,7 +157,12 @@ export function RotationPlanner({ color }: Props) {
     return (
       <Pressable
         key={p.id}
-        style={[styles.row, on && styles.rowCourt, on && { backgroundColor: mix(color, 0.86) }]}
+        style={[
+          styles.row,
+          on && styles.rowCourt,
+          on && { backgroundColor: mix(color, 0.86) },
+          off && styles.rowOff,
+        ]}
         onPress={() => (on ? tapCourt(k, p.id) : tapBench(k, p.id))}
       >
         {on && <View style={[styles.accentBar, { backgroundColor: color }]} />}
@@ -188,7 +193,13 @@ export function RotationPlanner({ color }: Props) {
   const pageView = (k: number) => {
     const lineup = lineups[k];
     const court = lineup.map((id) => byId.get(id)).filter((p): p is Player => !!p);
-    const bench = match.roster.filter((p) => !lineup.includes(p.id));
+    // Bench: available players first, then anyone inactive (scratched, fouled
+    // out, sent off) greyed at the bottom.
+    const benchAll = match.roster.filter((p) => !lineup.includes(p.id));
+    const bench = [
+      ...benchAll.filter((p) => !unavailable.has(p.id)),
+      ...benchAll.filter((p) => unavailable.has(p.id)),
+    ];
     const warn = lineup.length !== size;
     const diff = k > 0 ? waveDiff(match.rotation, k) : null;
     const isLast = k === lineups.length - 1;
@@ -457,8 +468,9 @@ function SubPopup({ sub, lineups, roster, unavailable, color, onReplace, onVacat
   const lineup = sub ? lineups[sub.k] ?? [] : [];
   const subject = sub ? byId.get(sub.outId ?? sub.inId ?? '') : undefined;
   const forCourt = !!sub?.outId;
+  // Inactive players (scratched, fouled out, sent off) aren't offered.
   const options: { p: Player; pos?: number }[] = forCourt
-    ? roster.filter((p) => !lineup.includes(p.id)).map((p) => ({ p }))
+    ? roster.filter((p) => !lineup.includes(p.id) && !unavailable.has(p.id)).map((p) => ({ p }))
     : lineup
         .map((id, i) => ({ p: byId.get(id), pos: i + 1 }))
         .filter((x): x is { p: Player; pos: number } => !!x.p);
@@ -486,7 +498,7 @@ function SubPopup({ sub, lineups, roster, unavailable, color, onReplace, onVacat
             <Text style={styles.popupClose}>✕</Text>
           </Pressable>
         </View>
-        {options.length === 0 && <Text style={styles.none}>Nobody on the bench.</Text>}
+        {options.length === 0 && <Text style={styles.none}>Nobody available on the bench.</Text>}
         <ScrollView style={styles.popupList}>
           {options.map(({ p, pos }) => (
             <Pressable
@@ -583,6 +595,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     overflow: 'hidden',
   },
+  rowOff: { opacity: 0.45 },
   /** Court rows: fixed height so they can be swapped by stride. */
   rowCourt: { height: ROW_H, marginBottom: 0 },
   swapRow: {
