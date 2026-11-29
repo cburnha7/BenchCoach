@@ -1,13 +1,14 @@
 // Basketball geometry, drawn to true proportions at 10 px/ft.
 //
-//  - FULL court (500x940): vertical, used for TRANSITION. We defend the bottom
-//    and attack the top. One offensive shape (get the ball up: point guard back,
-//    centre rim-running, the other three filling the lanes at half court) and a
-//    get-back defensive shape.
 //  - HALF court (470x500): the hoop is on the RIGHT (baseline right, half-court
-//    line left). This is where set offense and defense live, so it carries the
-//    real formations: four spread offensive sets (5 Out, 4 Out 1 In, 3 Out 2 In,
-//    Horns) and three defenses (Man, 2-3 Zone, 3-2 Zone).
+//    line left). This is where the sets are authored: four spread offensive
+//    sets (5 Out, 4 Out 1 In, 3 Out 2 In, Horns) and three defenses (Man,
+//    2-3 Zone, 3-2 Zone). Slot order is position order: 1 = PG, 2 = SG, 3 = SF,
+//    4 = PF, 5 = C, which the rotation planner's 1–5 map onto.
+//  - FULL court (500x940): vertical. We defend the bottom and attack the top.
+//    The same sets, derived from the half-court ones: on offense, positions 1
+//    and 2 bring the ball up the backcourt and 3–5 are already at their spots
+//    at the attacking end; on defense all five sit in the set at our end.
 //
 // A team is shown as either its offense or its defense (the Off/Def toggle);
 // the opponent shadow, when on, takes the opposite role.
@@ -21,42 +22,6 @@ export const HALF_W = 470;
 export const HALF_H = 500;
 
 export type CourtMode = 'full' | 'half';
-
-// ------------------------------ full court ----------------------------------
-
-const FULL_OFFENSE: Record<number, Formation[]> = {
-  5: [
-    {
-      // Transition / inbound: C under our own (bottom) hoop with the ball, PG
-      // back to receive, the other three filling the lanes at half court.
-      name: 'Transition',
-      labels: ['PG', 'SG', 'SF', 'PF', 'C'],
-      slots: [
-        { x: 170, y: 760 },
-        { x: 90, y: 470 },
-        { x: 410, y: 470 },
-        { x: 250, y: 470 },
-        { x: 250, y: 900 },
-      ],
-    },
-  ],
-};
-
-const FULL_DEFENSE: Record<number, Formation[]> = {
-  5: [
-    {
-      name: 'Get Back',
-      labels: ['D', 'D', 'D', 'D', 'D'],
-      slots: [
-        { x: 250, y: 800 },
-        { x: 150, y: 715 },
-        { x: 350, y: 715 },
-        { x: 160, y: 575 },
-        { x: 340, y: 575 },
-      ],
-    },
-  ],
-};
 
 // ------------------------------ half court ----------------------------------
 
@@ -106,8 +71,8 @@ const HALF_OFFENSE: Record<number, Formation[]> = {
     {
       // Point up top, both bigs at the elbows, shooters spotted in the corners.
       name: 'Horns',
-      labels: ['PG', 'PF', 'C', 'SG', 'SF'],
-      slots: [TOP, ELBOW_L, ELBOW_R, CORNER_L, CORNER_R],
+      labels: ['PG', 'SG', 'SF', 'PF', 'C'],
+      slots: [TOP, CORNER_L, CORNER_R, ELBOW_L, ELBOW_R],
     },
   ],
 };
@@ -154,20 +119,71 @@ const HALF_DEFENSE: Record<number, Formation[]> = {
 const HALF_RIM = { x: 412, y: 250 };
 
 /** True when a half-court defense set is man-to-man (it mirrors the offense). */
+// ------------------------------ full court ----------------------------------
+
+const TOP_RIM: Slot = { x: 250, y: 58 };
+const BOTTOM_RIM: Slot = { x: 250, y: 882 };
+
+/** A half-court spot (hoop on the right) moved to the TOP end of the full
+ *  court (the end we attack). Depth along the half court's x becomes height;
+ *  the half court's y becomes x, keeping the shooter's left on the left. */
+const toTopEnd = (s: Slot): Slot => ({ x: s.y, y: 470 - s.x });
+/** …and to the BOTTOM end (the end we defend). */
+const toBottomEnd = (s: Slot): Slot => ({ x: COURT_W - s.y, y: 470 + s.x });
+
+/** Positions 1 and 2 bringing the ball up our backcourt (we attack the top). */
+const BRING_1: Slot = { x: 200, y: 740 };
+const BRING_2: Slot = { x: 330, y: 640 };
+
+const derive = (table: Record<number, Formation[]>, map: (s: Slot, i: number) => Slot) =>
+  Object.fromEntries(
+    Object.entries(table).map(([size, list]) => [
+      size,
+      list.map((f) => ({ ...f, slots: f.slots.map(map) })),
+    ])
+  ) as Record<number, Formation[]>;
+
+/** Full-court offense: the half-court sets with 1 and 2 bringing the ball up
+ *  and 3–5 already at their spots at the attacking end. */
+const FULL_OFFENSE = derive(HALF_OFFENSE, (s, i) =>
+  i === 0 ? BRING_1 : i === 1 ? BRING_2 : toTopEnd(s)
+);
+/** Full-court defense: the half-court sets, set up at our end. */
+const FULL_DEFENSE = derive(HALF_DEFENSE, toBottomEnd);
+
+// ------------------------------ man defense ----------------------------------
+
+/** True for the Man entry (same index in half and full court). */
 export const bballIsManDefense = (size: number, idx: number): boolean =>
   HALF_DEFENSE[size]?.[idx]?.name === 'Man';
 
 /**
- * Man-to-man defense derived from an offense set: each defender stands a step on
- * the hoop side of the offensive player they're guarding, so Reset matches them
- * up to whatever offense is set. (Half court only.)
+ * Man-to-man defense derived from an offense set: each defender stands a step
+ * on the hoop side of the player they're guarding, so Reset matches them up to
+ * whatever offense is set. In full court the guarded offense is either ours
+ * (we attack the top) or the opponent's (reflected, attacking the bottom), and
+ * the defenders of 1 and 2 pick them up in the backcourt.
  */
-export function bballManSlots(size: number, offenseIdx: number): Slot[] {
-  const off = HALF_OFFENSE[size]?.[offenseIdx]?.slots ?? [];
+export function bballManSlots(
+  size: number,
+  offenseIdx: number,
+  mode: CourtMode = 'half',
+  offenseIsOpponent = false
+): Slot[] {
+  let off: Slot[];
+  let rim: Slot;
+  if (mode === 'half') {
+    off = HALF_OFFENSE[size]?.[offenseIdx]?.slots ?? [];
+    rim = HALF_RIM;
+  } else {
+    const ours = FULL_OFFENSE[size]?.[offenseIdx]?.slots ?? [];
+    off = offenseIsOpponent ? ours.map((s) => ({ x: s.x, y: COURT_H - s.y })) : ours;
+    rim = offenseIsOpponent ? BOTTOM_RIM : TOP_RIM;
+  }
   const SHIFT = 46; // ~4.5 ft toward the rim, onto the hoop side of the man
   return off.map((s) => {
-    const dx = HALF_RIM.x - s.x;
-    const dy = HALF_RIM.y - s.y;
+    const dx = rim.x - s.x;
+    const dy = rim.y - s.y;
     const d = Math.hypot(dx, dy) || 1;
     const step = Math.min(SHIFT, d * 0.5); // don't overshoot a man near the rim
     return { x: s.x + (dx / d) * step, y: s.y + (dy / d) * step };

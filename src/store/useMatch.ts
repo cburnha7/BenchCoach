@@ -30,15 +30,14 @@ import {
 } from '../lib/types';
 
 /** The slots of our current formation (offense or defense), for the mode.
- *  A half-court man defense mirrors the opponent's offense set. */
+ *  A man defense mirrors the opponent's offense set. */
 const slotsOf = (m: MatchState) => {
   if (
     m.sport === 'basketball' &&
-    m.courtMode === 'half' &&
     m.side === 'defense' &&
     bballIsManDefense(m.size, m.formationIdx)
   ) {
-    return bballManSlots(m.size, m.opponent.formationIdx);
+    return bballManSlots(m.size, m.opponent.formationIdx, m.courtMode, true);
   }
   return ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx);
 };
@@ -50,11 +49,10 @@ const formCount = (m: MatchState) =>
 const oppSlotsOf = (m: MatchState, idx: number) => {
   if (
     m.sport === 'basketball' &&
-    m.courtMode === 'half' &&
     m.side === 'offense' &&
     bballIsManDefense(m.size, idx)
   ) {
-    return bballManSlots(m.size, m.formationIdx);
+    return bballManSlots(m.size, m.formationIdx, m.courtMode, false);
   }
   return oppSlots(m.sport, m.size, m.courtMode, m.side, idx);
 };
