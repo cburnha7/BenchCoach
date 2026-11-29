@@ -187,23 +187,17 @@ export default function TeamScreen() {
       target = 0;
       title = 'All waves done · tap to start over from Wave 1';
     }
-    // The changes this tap makes, as a list: who comes off, who comes on
-    // (and to which position), and who on the floor moves position.
+    // The changes this tap makes: who comes off, who goes on. Positions on
+    // the floor are the coach's to arrange by hand.
     const next = L[target];
-    const cur = L[rotationStep] ?? [];
     const offs = [...onCourt].filter((id) => !next.includes(id)).map(first).filter(Boolean);
     const ons = next
-      .map((id, i) => ({ id, pos: i + 1 }))
-      .filter(({ id }) => !onCourt.has(id) && available(id))
-      .map(({ id, pos }) => `${first(id)} to ${pos}`);
-    const moves = next
-      .map((id, i) => ({ id, to: i + 1, from: cur.indexOf(id) + 1 }))
-      .filter(({ id, from, to }) => onCourt.has(id) && from > 0 && from !== to)
-      .map(({ id, from, to }) => `${first(id)} ${from}→${to}`);
+      .filter((id) => !onCourt.has(id) && available(id))
+      .map(first)
+      .filter(Boolean);
     const parts: string[] = [];
     if (offs.length) parts.push(`${offs.join(', ')} off`);
-    if (ons.length) parts.push(ons.join(', '));
-    if (moves.length) parts.push(moves.join(', '));
+    if (ons.length) parts.push(`${ons.join(', ')} on`);
     const detail = parts.length ? parts.join(' · ') : 'already on the floor';
     return (
       <Pressable
