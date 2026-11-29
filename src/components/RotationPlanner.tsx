@@ -11,12 +11,24 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useMatch } from '../store/useMatch';
 import { lineupCounts, streakAt, waveDiff } from '../lib/rotation';
 import { badgeLabel, FOUL_OUT, isFouledOutLax, type Player } from '../lib/types';
 import { theme, radius, mix } from '../lib/theme';
 
 type Props = { color: string };
+
+/** Court rows have a fixed height so a lifted tile can be swapped by stride. */
+const ROW_H = 58;
+const ROW_GAP = 8;
 
 /** First name only, for the off/on summary line. */
 const shortName = (p: Player) => p.name.trim().split(/\s+/)[0] ?? p.name;
@@ -42,6 +54,8 @@ export function RotationPlanner({ color }: Props) {
   // pick takes that exact position; tapping a bench player when the five are
   // full (`inId`) lists the positions and the pick is who they replace.
   const [sub, setSub] = useState<{ k: number; outId?: string; inId?: string } | null>(null);
+  // While a court tile is lifted, neither the page nor the pager may scroll.
+  const [dragging, setDragging] = useState(false);
 
   if (!match) return null;
 
@@ -104,6 +118,13 @@ export function RotationPlanner({ color }: Props) {
     );
     setSub(null);
   };
+  /** Drag-and-drop among the five: positions a and b trade players. */
+  const swapPositions = (k: number, a: number, b: number) => {
+    const lineup = lineups[k].slice();
+    if (!lineup[a] || !lineup[b]) return;
+    [lineup[a], lineup[b]] = [lineup[b], lineup[a]];
+    setLineup(k, lineup);
+  };
   const vacate = (k: number, outId: string) => {
     tap();
     setLineup(
@@ -136,7 +157,7 @@ export function RotationPlanner({ color }: Props) {
     return (
       <Pressable
         key={p.id}
-        style={[styles.row, on && { backgroundColor: mix(color, 0.86) }]}
+        style={[styles.row, on && styles.rowCourt, on && { backgroundColor: mix(color, 0.86) }]}
         onPress={() => (on ? tapCourt(k, p.id) : tapBench(k, p.id))}
       >
         {on && <View style={[styles.accentBar, { backgroundColor: color }]} />}
@@ -177,6 +198,7 @@ export function RotationPlanner({ color }: Props) {
         style={{ width }}
         contentContainerStyle={styles.page}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!dragging}
       >
         <View style={styles.pageHead}>
           <Text style={styles.pageTitle}>{pageLabel(k)}</Text>
@@ -201,7 +223,14 @@ export function RotationPlanner({ color }: Props) {
             {lineup.length > size ? ' · too many' : ''}
           </Text>
         </View>
-        {court.length ? court.map((p, i) => row(p, true, k, i + 1)) : (
+        {court.length ? (
+          <SwapList
+            items={court}
+            render={(p, i) => row(p, true, k, i + 1)}
+            onSwap={(a, b) => swapPositions(k, a, b)}
+            onDragging={setDragging}
+          />
+        ) : (
           <Text style={styles.none}>Tap bench players to put them on.</Text>
         )}
 
@@ -265,6 +294,7 @@ export function RotationPlanner({ color }: Props) {
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onPaged}
         onContentSizeChange={onPagerSized}
+        scrollEnabled={!dragging}
         style={styles.pager}
       >
         {lineups.map((_, k) => pageView(k))}
@@ -281,6 +311,128 @@ export function RotationPlanner({ color }: Props) {
         onClose={() => setSub(null)}
       />
     </View>
+  );
+}
+
+/**
+ * The five on the court, with hold-and-drag to swap positions. Hold a tile
+ * and it lifts and follows the finger; the tile it's over slides into the
+ * vacated slot as a preview; release and the two trade positions. A plain
+ * tap still goes through to the row (the sub popup).
+ */
+function SwapList({
+  items,
+  render,
+  onSwap,
+  onDragging,
+}: {
+  items: Player[];
+  render: (p: Player, i: number) => React.ReactNode;
+  onSwap: (a: number, b: number) => void;
+  onDragging: (on: boolean) => void;
+}) {
+  const dragIndex = useSharedValue(-1);
+  const dragY = useSharedValue(0);
+  const stride = ROW_H + ROW_GAP;
+  return (
+    <View style={{ height: Math.max(0, items.length * stride - ROW_GAP) }}>
+      {items.map((p, i) => (
+        <SwapRow
+          key={p.id}
+          index={i}
+          count={items.length}
+          stride={stride}
+          dragIndex={dragIndex}
+          dragY={dragY}
+          onSwap={onSwap}
+          onDragging={onDragging}
+        >
+          {render(p, i)}
+        </SwapRow>
+      ))}
+    </View>
+  );
+}
+
+function SwapRow({
+  index,
+  count,
+  stride,
+  dragIndex,
+  dragY,
+  onSwap,
+  onDragging,
+  children,
+}: {
+  index: number;
+  count: number;
+  stride: number;
+  dragIndex: SharedValue<number>;
+  dragY: SharedValue<number>;
+  onSwap: (a: number, b: number) => void;
+  onDragging: (on: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const last = count - 1;
+  const lift = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    onDragging(true);
+  };
+  const drop = (from: number, to: number) => {
+    if (from !== to) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      onSwap(from, to);
+    }
+    onDragging(false);
+  };
+
+  const pan = Gesture.Pan()
+    .activateAfterLongPress(180)
+    .onStart(() => {
+      dragIndex.value = index;
+      dragY.value = 0;
+      runOnJS(lift)();
+    })
+    .onUpdate((e) => {
+      dragY.value = e.translationY;
+    })
+    .onFinalize(() => {
+      const raw = Math.round((index * stride + dragY.value) / stride);
+      const target = Math.max(0, Math.min(last, raw));
+      dragIndex.value = -1;
+      dragY.value = 0;
+      runOnJS(drop)(index, target);
+    });
+
+  const style = useAnimatedStyle(() => {
+    const d = dragIndex.value;
+    if (d === index) {
+      return {
+        transform: [{ translateY: index * stride + dragY.value }, { scale: 1.03 }],
+        zIndex: 100,
+        shadowOpacity: 0.45,
+      };
+    }
+    if (d === -1) {
+      return { transform: [{ translateY: index * stride }, { scale: 1 }], zIndex: 1, shadowOpacity: 0 };
+    }
+    // Another tile is lifted: if it's over this one, slide into its slot.
+    const raw = Math.round((d * stride + dragY.value) / stride);
+    const target = Math.max(0, Math.min(last, raw));
+    const slot = target === index ? d : index;
+    return {
+      transform: [{ translateY: withTiming(slot * stride, { duration: 150 }) }, { scale: 1 }],
+      zIndex: 1,
+      shadowOpacity: 0,
+    };
+  });
+
+  return (
+    <Animated.View style={[styles.swapRow, { height: ROW_H }, style]}>
+      <GestureDetector gesture={pan}>
+        <View>{children}</View>
+      </GestureDetector>
+    </Animated.View>
   );
 }
 
@@ -430,6 +582,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
     overflow: 'hidden',
+  },
+  /** Court rows: fixed height so they can be swapped by stride. */
+  rowCourt: { height: ROW_H, marginBottom: 0 },
+  swapRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 10,
   },
   accentBar: {
     position: 'absolute',
