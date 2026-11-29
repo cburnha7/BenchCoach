@@ -135,8 +135,7 @@ export function RotationPlanner({ color }: Props) {
   };
   const addWave = (from: number) => {
     tap();
-    // The new wave starts as a copy of `from` (the page before it, or the one
-    // before that for "send them back").
+    // The new wave starts as a copy of the page before it.
     setLineups([...lineups, lineups[from].slice()]);
     pendingPage.current = lineups.length;
   };
@@ -254,16 +253,9 @@ export function RotationPlanner({ color }: Props) {
         {bench.length ? bench.map((p) => row(p, false, k)) : <Text style={styles.none}>Nobody</Text>}
 
         {isLast && (
-          <View style={[styles.addRow, styles.addRowGap]}>
-            <Pressable style={[styles.addWave, styles.addWaveHalf]} onPress={() => addWave(k)}>
-              <Text style={styles.addWaveText}>+ Next wave</Text>
-            </Pressable>
-            {k > 0 && (
-              <Pressable style={[styles.addWave, styles.addWaveHalf]} onPress={() => addWave(k - 1)}>
-                <Text style={styles.addWaveText}>+ Send them back</Text>
-              </Pressable>
-            )}
-          </View>
+          <Pressable style={[styles.addWave, styles.addRowGap]} onPress={() => addWave(k)}>
+            <Text style={styles.addWaveText}>+ Next wave</Text>
+          </Pressable>
         )}
       </ScrollView>
     );
@@ -682,7 +674,6 @@ const styles = StyleSheet.create({
   },
   vacate: { alignItems: 'center', paddingTop: 14, paddingBottom: 2 },
   vacateText: { color: theme.danger, fontWeight: '800', fontSize: 14 },
-  addRow: { flexDirection: 'row', gap: 8 },
   addRowGap: { marginTop: 10 },
   addWave: {
     paddingVertical: 12,
@@ -692,6 +683,5 @@ const styles = StyleSheet.create({
     borderColor: theme.controlBorder,
     alignItems: 'center',
   },
-  addWaveHalf: { flex: 1 },
   addWaveText: { color: theme.text, fontWeight: '800', fontSize: 14 },
 });
