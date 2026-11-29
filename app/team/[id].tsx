@@ -334,6 +334,15 @@ export default function TeamScreen() {
               >
                 <Text style={styles.actionText}>Roster ›</Text>
               </Pressable>
+              {/* Clear wipes the line work (passes, trails, drawings, shots)
+                  and leaves every player where they are; Reset also moves
+                  everyone home. */}
+              <Pressable
+                style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                onPress={clearBoard}
+              >
+                <Text style={styles.actionText}>✕ Clear</Text>
+              </Pressable>
               <Pressable
                 style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
                 onPress={resetField}
