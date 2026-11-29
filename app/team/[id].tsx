@@ -301,8 +301,9 @@ export default function TeamScreen() {
           <View style={styles.hoopsTop}>
             {/* Two kinds of control, styled apart on purpose: Roster and Reset
                 are raised rectangular BUTTONS (they do something); Opponents,
-                Trace, Full/Half and Offense/Defense are sliding TOGGLES (they
-                hold a state), all the same widget. */}
+                Trace and Full/Half are iPhone-style switches (they hold a
+                state). Offense/Defense, the same switch, sits at the bottom
+                beside the formation pickers it drives. */}
             <View style={styles.hoopsRow}>
               <Pressable
                 style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
@@ -310,6 +311,15 @@ export default function TeamScreen() {
               >
                 <Text style={styles.actionText}>Roster ›</Text>
               </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                onPress={resetField}
+              >
+                <Text style={styles.actionText}>↺ Reset</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.hoopsRow}>
               <SlideToggle
                 label="Opponents"
                 on={match.opponent.on}
@@ -322,25 +332,10 @@ export default function TeamScreen() {
                 onToggle={() => setTrailsOn((on) => !on)}
                 style={styles.toggleCell}
               />
-              <Pressable
-                style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
-                onPress={resetField}
-              >
-                <Text style={styles.actionText}>↺ Reset</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.hoopsRow}>
               <SlideToggle
                 ends={['Full', 'Half']}
                 on={courtMode === 'half'}
                 onToggle={() => setCourtMode(courtMode === 'half' ? 'full' : 'half')}
-                style={styles.toggleCell}
-              />
-              <SlideToggle
-                ends={['Offense', 'Defense']}
-                on={side === 'defense'}
-                onToggle={() => setSide(side === 'defense' ? 'offense' : 'defense')}
                 style={styles.toggleCell}
               />
             </View>
@@ -389,14 +384,21 @@ export default function TeamScreen() {
       />
 
       {isHoops ? (
-        /* Basketball bottom: just the two formation pickers. Everything else
-           (Roster / Opponents / Trace / Reset and the court toggles) sits in the
-           two rows above the court; no gear, since nothing would be left in it. */
+        /* Basketball bottom: the Offense/Defense switch beside the two
+           formation pickers. Everything else sits in the rows above the court;
+           no gear, since nothing would be left in it. */
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.hoopsRow}>
+              <SlideToggle
+                ends={['Off', 'Def']}
+                on={side === 'defense'}
+                onToggle={() => setSide(side === 'defense' ? 'offense' : 'defense')}
+                style={styles.toggleCellTall}
+              />
               <FormationPicker
                 fill
+                compact
                 label="OFF"
                 formations={offenseList}
                 index={offenseIdx}
@@ -405,6 +407,7 @@ export default function TeamScreen() {
               />
               <FormationPicker
                 fill
+                compact
                 label="DEF"
                 formations={defenseList}
                 index={defenseIdx}
@@ -569,8 +572,10 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   actionText: { color: theme.text, fontWeight: '800', fontSize: 14 },
-  /** A sliding toggle's cell in the top rows: same footprint as a button. */
+  /** A switch's cell in the top rows: same footprint as a button. */
   toggleCell: { flex: 1, height: TOP_BTN_H },
+  /** The Offense/Defense switch beside the pickers: their height, narrower. */
+  toggleCellTall: { flex: 0.8, height: CONTROL_H },
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },

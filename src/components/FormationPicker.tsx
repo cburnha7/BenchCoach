@@ -24,6 +24,8 @@ type Props = {
   inline?: boolean;
   /** Fill the available width of a row (flex) rather than sizing to content. */
   fill?: boolean;
+  /** Three-up rows: no minimum width, tighter padding, smaller name. */
+  compact?: boolean;
   /** Heading in the picker sheet. Defaults to "Formation". */
   title?: string;
 };
@@ -40,6 +42,7 @@ export function FormationPicker({
   label,
   inline = false,
   fill = false,
+  compact = false,
   title = 'Formation',
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -58,6 +61,7 @@ export function FormationPicker({
           styles.trigger,
           inline && styles.triggerInline,
           fill && styles.triggerFill,
+          compact && styles.triggerCompact,
           pressed && styles.pressed,
         ]}
         onPress={() => setOpen(true)}
@@ -134,6 +138,7 @@ const styles = StyleSheet.create({
   },
   triggerInline: { minWidth: 128 },
   triggerFill: { flex: 1 },
+  triggerCompact: { minWidth: 0, paddingHorizontal: 10 },
   pressed: { opacity: 0.85 },
   triggerLabel: {
     color: theme.textDim,
