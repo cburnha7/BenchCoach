@@ -112,16 +112,6 @@ export function RotationPlanner({ color }: Props) {
     );
     setSub(null);
   };
-  const useCourt = () => {
-    tap();
-    setLineup(
-      0,
-      match.roster
-        .filter((p) => p.onField)
-        .map((p) => p.id)
-        .slice(0, size)
-    );
-  };
   const addWave = (from: number) => {
     tap();
     // The new wave starts as a copy of `from` (the page before it, or the one
@@ -190,11 +180,7 @@ export function RotationPlanner({ color }: Props) {
       >
         <View style={styles.pageHead}>
           <Text style={styles.pageTitle}>{pageLabel(k)}</Text>
-          {k === 0 ? (
-            <Pressable style={styles.smallBtn} onPress={useCourt} hitSlop={6}>
-              <Text style={styles.smallBtnText}>Use who's on court</Text>
-            </Pressable>
-          ) : (
+          {k > 0 && (
             <Pressable style={styles.smallBtn} onPress={() => deleteWave(k)} hitSlop={6}>
               <Text style={[styles.smallBtnText, { color: theme.danger }]}>Delete</Text>
             </Pressable>
