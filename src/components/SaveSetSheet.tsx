@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { theme, radius } from '../lib/theme';
 import type { CustomSetKind } from '../lib/types';
@@ -34,6 +43,13 @@ export function SaveSetSheet({ visible, context, onClose, onSave }: Props) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
+      {/* The sheet sits at the bottom, so it has to ride up with the keyboard
+          (the name field auto-focuses) or the keyboard covers it. */}
+      <KeyboardAvoidingView
+        style={styles.avoid}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        pointerEvents="box-none"
+      >
       <View style={styles.sheet}>
         <View style={styles.grip} />
         <Text style={styles.title}>Save set</Text>
@@ -81,17 +97,18 @@ export function SaveSetSheet({ visible, context, onClose, onSave }: Props) {
           <Text style={[styles.saveText, !ok && styles.saveTextOff]}>Save</Text>
         </Pressable>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: theme.scrim },
+  /** Fills the screen and pins the sheet to the bottom; shrinks for the keyboard. */
+  avoid: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 24,
+    marginHorizontal: 12,
+    marginBottom: 24,
     backgroundColor: theme.surface,
     borderRadius: radius.xl,
     borderWidth: 1,
