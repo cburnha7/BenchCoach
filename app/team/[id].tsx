@@ -20,14 +20,16 @@ import { ThemScoreSheet } from '../../src/components/ThemScoreSheet';
 import { GameSheet } from '../../src/components/GameSheet';
 import { RosterSheet } from '../../src/components/RosterSheet';
 import { SubSheet } from '../../src/components/SubSheet';
+import { SlideToggle } from '../../src/components/SlideToggle';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
 import { ourFormations } from '../../src/lib/sports';
 import { DEFAULT_COLOR } from '../../src/lib/types';
 import { theme, radius, mix, CONTROL_H } from '../../src/lib/theme';
 
-/** Height of the basketball top-row buttons: shorter than CONTROL_H (46). */
-const TOP_BTN_H = 38;
+/** Height of the basketball top-row controls: shorter than CONTROL_H (46),
+ *  but tall enough for a toggle's caption over its track. */
+const TOP_BTN_H = 42;
 
 /**
  * Past this width every control fits on one line, so both bars and the footer
@@ -299,8 +301,8 @@ export default function TeamScreen() {
           <View style={styles.hoopsTop}>
             {/* Two kinds of control, styled apart on purpose: Roster and Reset
                 are raised rectangular BUTTONS (they do something); Opponents,
-                Trace and the court segments are flat pill TOGGLES (they hold a
-                state, filled when on, with a status dot on the two switches). */}
+                Trace, Full/Half and Offense/Defense are sliding TOGGLES (they
+                hold a state), all the same widget. */}
             <View style={styles.hoopsRow}>
               <Pressable
                 style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
@@ -308,30 +310,18 @@ export default function TeamScreen() {
               >
                 <Text style={styles.actionText}>Roster ›</Text>
               </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.toggle,
-                  match.opponent.on && styles.toggleOn,
-                  pressed && styles.pressed,
-                ]}
-                onPress={toggleOpponent}
-              >
-                <View style={[styles.dot, match.opponent.on && styles.dotOn]} />
-                <Text style={[styles.toggleText, match.opponent.on && styles.toggleTextOn]}>
-                  Opponents
-                </Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.toggle,
-                  trailsOn && styles.toggleOn,
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => setTrailsOn((on) => !on)}
-              >
-                <View style={[styles.dot, trailsOn && styles.dotOn]} />
-                <Text style={[styles.toggleText, trailsOn && styles.toggleTextOn]}>Trace</Text>
-              </Pressable>
+              <SlideToggle
+                label="Opponents"
+                on={match.opponent.on}
+                onToggle={toggleOpponent}
+                style={styles.toggleCell}
+              />
+              <SlideToggle
+                label="Trace"
+                on={trailsOn}
+                onToggle={() => setTrailsOn((on) => !on)}
+                style={styles.toggleCell}
+              />
               <Pressable
                 style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
                 onPress={resetField}
@@ -341,38 +331,18 @@ export default function TeamScreen() {
             </View>
 
             <View style={styles.hoopsRow}>
-              <View style={[styles.segFill, styles.segFillTop]}>
-                {(['full', 'half'] as const).map((mode) => {
-                  const on = courtMode === mode;
-                  return (
-                    <Pressable
-                      key={mode}
-                      style={[styles.segFillBtn, on && styles.segOn]}
-                      onPress={() => setCourtMode(mode)}
-                    >
-                      <Text style={[styles.segText, on && styles.segTextOn]}>
-                        {mode === 'full' ? 'Full' : 'Half'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={[styles.segFill, styles.segFillTop]}>
-                {(['offense', 'defense'] as const).map((s) => {
-                  const on = side === s;
-                  return (
-                    <Pressable
-                      key={s}
-                      style={[styles.segFillBtn, on && styles.segOn]}
-                      onPress={() => setSide(s)}
-                    >
-                      <Text style={[styles.segText, on && styles.segTextOn]}>
-                        {s === 'offense' ? 'Offense' : 'Defense'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <SlideToggle
+                ends={['Full', 'Half']}
+                on={courtMode === 'half'}
+                onToggle={() => setCourtMode(courtMode === 'half' ? 'full' : 'half')}
+                style={styles.toggleCell}
+              />
+              <SlideToggle
+                ends={['Offense', 'Defense']}
+                on={side === 'defense'}
+                onToggle={() => setSide(side === 'defense' ? 'offense' : 'defense')}
+                style={styles.toggleCell}
+              />
             </View>
 
             {rotationBar}
@@ -599,52 +569,11 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   actionText: { color: theme.text, fontWeight: '800', fontSize: 14 },
-  /** State TOGGLE (Opponents, Trace): flat pill with a status dot; fills when on. */
-  toggle: {
-    flex: 1,
-    height: TOP_BTN_H,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    borderRadius: radius.pill,
-    backgroundColor: theme.surface,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  toggleOn: { backgroundColor: theme.text, borderColor: theme.text },
-  toggleText: { color: theme.textDim, fontWeight: '700', fontSize: 14 },
-  toggleTextOn: { color: theme.bg },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: theme.textDim,
-  },
-  dotOn: { backgroundColor: theme.live, borderColor: theme.live },
-  /** The court segments are toggles too: same flat pill, same off colours. */
-  segFillTop: {
-    height: TOP_BTN_H,
-    borderRadius: radius.pill,
-    backgroundColor: theme.surface,
-    borderColor: theme.border,
-  },
+  /** A sliding toggle's cell in the top rows: same footprint as a button. */
+  toggleCell: { flex: 1, height: TOP_BTN_H },
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  /** A segmented toggle that fills its half of the row with two equal buttons. */
-  segFill: {
-    flex: 1,
-    flexDirection: 'row',
-    height: CONTROL_H,
-    borderRadius: radius.md,
-    backgroundColor: theme.control,
-    borderWidth: 1,
-    borderColor: theme.controlBorder,
-    overflow: 'hidden',
-  },
-  segFillBtn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   /** Rotation "Next" bar above the court, shown while a plan has waves. */
   nextBar: {
     height: TOP_BTN_H,
