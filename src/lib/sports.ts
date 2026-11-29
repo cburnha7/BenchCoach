@@ -32,7 +32,8 @@ import {
   laxHoops,
   laxDims,
 } from './lacrosse';
-import type { Side, Sport } from './types';
+import type { CustomSet, Side, Sport } from './types';
+import { COURT_H } from './basketball';
 
 export type { CourtMode };
 
@@ -91,12 +92,49 @@ export function layoutFor(s: Sport, mode: CourtMode) {
   return { w: FIELD_W, h: FIELD_H, fit: 'stretch' as const, surface: 'field' as const };
 }
 
+// --- saved sets (basketball) ---
+//
+// Sets the coach saved from the board join the built-in list for their side
+// and court mode: base sets right after the built-ins, then set plays, so the
+// picker can show them under two headers with one flat index.
+
+const builtinCount = (s: Sport, size: number, mode: CourtMode, side: Side) =>
+  (isHoops(s) ? bballOurList(size, mode, side) : isLax(s) ? laxOurList(size, mode, side) : SOCCER_FORMATIONS[size] ?? []).length;
+
+function savedFor(custom: CustomSet[], size: number, mode: CourtMode, side: Side): Formation[] {
+  const mine = custom.filter(
+    (c) => c.side === side && c.courtMode === mode && c.slots.length === size
+  );
+  const toFormation = (c: CustomSet): Formation => ({
+    name: c.name,
+    slots: c.slots,
+    labels: c.labels,
+    kind: c.kind,
+    id: c.id,
+  });
+  return [
+    ...mine.filter((c) => c.kind === 'base').map(toFormation),
+    ...mine.filter((c) => c.kind === 'play').map(toFormation),
+  ];
+}
+
+const other = (side: Side): Side => (side === 'offense' ? 'defense' : 'offense');
+
 // --- our team (offense or defense) ---
 
-export function ourFormations(s: Sport, size: number, mode: CourtMode, side: Side): Formation[] {
-  if (isHoops(s)) return bballOurList(size, mode, side);
-  if (isLax(s)) return laxOurList(size, mode, side);
-  return SOCCER_FORMATIONS[size] ?? [];
+export function ourFormations(
+  s: Sport,
+  size: number,
+  mode: CourtMode,
+  side: Side,
+  custom: CustomSet[] = []
+): Formation[] {
+  const base = isHoops(s)
+    ? bballOurList(size, mode, side)
+    : isLax(s)
+      ? laxOurList(size, mode, side)
+      : SOCCER_FORMATIONS[size] ?? [];
+  return isHoops(s) ? [...base, ...savedFor(custom, size, mode, side)] : base;
 }
 
 export function ourSlots(
@@ -104,9 +142,14 @@ export function ourSlots(
   size: number,
   mode: CourtMode,
   side: Side,
-  idx: number
+  idx: number,
+  custom: CustomSet[] = []
 ): Slot[] {
-  if (isHoops(s)) return bballOurSlots(size, mode, side, idx);
+  if (isHoops(s)) {
+    const n = builtinCount(s, size, mode, side);
+    if (idx < n) return bballOurSlots(size, mode, side, idx);
+    return savedFor(custom, size, mode, side)[idx - n]?.slots ?? [];
+  }
   if (isLax(s)) return laxOurSlots(size, mode, side, idx);
   return SOCCER_FORMATIONS[size]?.[idx]?.slots ?? [];
 }
@@ -116,17 +159,28 @@ export function ourLabels(
   size: number,
   mode: CourtMode,
   side: Side,
-  idx: number
+  idx: number,
+  custom: CustomSet[] = []
 ): string[] {
-  if (isHoops(s)) return bballOurLabels(size, mode, side, idx);
+  if (isHoops(s)) {
+    const n = builtinCount(s, size, mode, side);
+    if (idx < n) return bballOurLabels(size, mode, side, idx);
+    return savedFor(custom, size, mode, side)[idx - n]?.labels ?? [];
+  }
   if (isLax(s)) return laxOurLabels(size, mode, side, idx);
   return soccerLabels(size, idx);
 }
 
 // --- opponent (the opposite role / mirror) ---
 
-export function oppFormations(s: Sport, size: number, mode: CourtMode, side: Side): Formation[] {
-  if (isHoops(s)) return bballOppList(size, mode, side);
+export function oppFormations(
+  s: Sport,
+  size: number,
+  mode: CourtMode,
+  side: Side,
+  custom: CustomSet[] = []
+): Formation[] {
+  if (isHoops(s)) return [...bballOppList(size, mode, side), ...savedFor(custom, size, mode, other(side))];
   if (isLax(s)) return laxOppList(size, mode, side);
   return SOCCER_FORMATIONS[size] ?? [];
 }
@@ -136,9 +190,16 @@ export function oppSlots(
   size: number,
   mode: CourtMode,
   side: Side,
-  idx: number
+  idx: number,
+  custom: CustomSet[] = []
 ): Slot[] {
-  if (isHoops(s)) return bballOppSlots(size, mode, side, idx);
+  if (isHoops(s)) {
+    const n = bballOppList(size, mode, side).length;
+    if (idx < n) return bballOppSlots(size, mode, side, idx);
+    const saved = savedFor(custom, size, mode, other(side))[idx - n]?.slots ?? [];
+    // Full court: the opponent plays toward the far hoop, so reflect.
+    return mode === 'full' ? saved.map((p) => ({ x: p.x, y: COURT_H - p.y })) : saved;
+  }
   if (isLax(s)) return laxOppSlots(size, mode, side, idx);
   return soccerMirror(size, idx);
 }
@@ -148,9 +209,14 @@ export function oppLabels(
   size: number,
   mode: CourtMode,
   side: Side,
-  idx: number
+  idx: number,
+  custom: CustomSet[] = []
 ): string[] {
-  if (isHoops(s)) return bballOppLabels(size, mode, side, idx);
+  if (isHoops(s)) {
+    const n = bballOppList(size, mode, side).length;
+    if (idx < n) return bballOppLabels(size, mode, side, idx);
+    return savedFor(custom, size, mode, other(side))[idx - n]?.labels ?? [];
+  }
   if (isLax(s)) return laxOppLabels(size, mode, side, idx);
   return soccerLabels(size, idx, true);
 }

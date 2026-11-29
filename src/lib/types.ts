@@ -53,6 +53,24 @@ export type QueuedSub = {
  */
 export type RotationPlan = { lineups: string[][] };
 
+export type CustomSetKind = 'base' | 'play';
+
+/**
+ * A set the coach saved from the board (basketball): where the five stood,
+ * in position order, for one side and court mode. Set plays also keep the
+ * opponent markers that were on the board.
+ */
+export type CustomSet = {
+  id: string;
+  name: string;
+  kind: CustomSetKind;
+  side: Side;
+  courtMode: 'full' | 'half';
+  slots: { x: number; y: number }[];
+  labels: string[];
+  opponents?: { x: number; y: number }[];
+};
+
 /** Opponent shadow team, drawn mirrored on the far half. */
 export type OpponentState = {
   on: boolean;
@@ -164,6 +182,8 @@ export type MatchState = {
   rotation: RotationPlan;
   /** Which planned lineup is on the court: 0 = starters, k = after wave k. */
   rotationStep: number;
+  /** Sets saved from the board; they join the formation dropdowns. */
+  customSets: CustomSet[];
   formationIdx: number;
   /** Basketball only: whole court (transition), or a single-hoop half court. */
   courtMode: 'full' | 'half';

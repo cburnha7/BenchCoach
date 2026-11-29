@@ -22,6 +22,7 @@ import { RosterSheet } from '../../src/components/RosterSheet';
 import { SubSheet } from '../../src/components/SubSheet';
 import { SlideToggle } from '../../src/components/SlideToggle';
 import { FlipChip } from '../../src/components/FlipChip';
+import { SaveSetSheet } from '../../src/components/SaveSetSheet';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
 import { ourFormations } from '../../src/lib/sports';
@@ -58,6 +59,8 @@ export default function TeamScreen() {
   const setOpponentFormation = useMatch((s) => s.setOpponentFormation);
   const toggleOpponent = useMatch((s) => s.toggleOpponent);
   const applyRotationLineup = useMatch((s) => s.applyRotationLineup);
+  const saveCustomSet = useMatch((s) => s.saveCustomSet);
+  const deleteCustomSet = useMatch((s) => s.deleteCustomSet);
   const runAllQueued = useMatch((s) => s.runAllQueued);
   const resetPositions = useMatch((s) => s.resetPositions);
   const clearBoard = useMatch((s) => s.clearBoard);
@@ -85,6 +88,7 @@ export default function TeamScreen() {
   const [themOpen, setThemOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [trailsOn, setTrailsOn] = useState(false);
+  const [saveSetOpen, setSaveSetOpen] = useState(false);
 
   useEffect(() => {
     void hydrate();
@@ -121,8 +125,13 @@ export default function TeamScreen() {
   // index depending on which side we are.
   const courtMode = match?.courtMode ?? 'full';
   const side = match?.side ?? 'offense';
-  const offenseList = ready ? ourFormations(team.sport, team.size, courtMode, 'offense') : [];
-  const defenseList = ready ? ourFormations(team.sport, team.size, courtMode, 'defense') : [];
+  const customSets = match?.customSets ?? [];
+  const offenseList = ready
+    ? ourFormations(team.sport, team.size, courtMode, 'offense', customSets)
+    : [];
+  const defenseList = ready
+    ? ourFormations(team.sport, team.size, courtMode, 'defense', customSets)
+    : [];
   const offenseIdx =
     side === 'offense' ? match?.formationIdx ?? 0 : match?.opponent.formationIdx ?? 0;
   const defenseIdx =
@@ -267,7 +276,7 @@ export default function TeamScreen() {
   const formationPicker = (fill: boolean) =>
     ready ? (
       <FormationPicker
-        formations={ourFormations(team.sport, team.size, match.courtMode, match.side)}
+        formations={ourFormations(team.sport, team.size, match.courtMode, match.side, match.customSets)}
         index={match.formationIdx}
         onSelect={setFormation}
         inline={!fill}
@@ -451,6 +460,7 @@ export default function TeamScreen() {
                 formations={offenseList}
                 index={offenseIdx}
                 onSelect={setOffenseSet}
+                onDeleteSaved={deleteCustomSet}
                 title="Offense formation"
               />
               <FormationPicker
@@ -460,8 +470,17 @@ export default function TeamScreen() {
                 formations={defenseList}
                 index={defenseIdx}
                 onSelect={setDefenseSet}
+                onDeleteSaved={deleteCustomSet}
                 title="Defense formation"
               />
+              {/* Save where the five stand now as a named set. */}
+              <Pressable
+                style={({ pressed }) => [styles.actionBtn, styles.saveSetBtn, pressed && styles.pressed]}
+                onPress={() => setSaveSetOpen(true)}
+                hitSlop={4}
+              >
+                <Text style={styles.saveSetText}>＋</Text>
+              </Pressable>
             </View>
           </View>
         ) : null
@@ -512,6 +531,12 @@ export default function TeamScreen() {
         onClose={() => setBoardOpen(false)}
         trailsOn={trailsOn}
         onToggleTrails={setTrailsOn}
+      />
+      <SaveSetSheet
+        visible={saveSetOpen}
+        context={`${side === 'defense' ? 'Defense' : 'Offense'} · ${courtMode} court`}
+        onClose={() => setSaveSetOpen(false)}
+        onSave={saveCustomSet}
       />
       <RosterSheet
         visible={rosterOpen}
@@ -622,6 +647,9 @@ const styles = StyleSheet.create({
   actionText: { color: theme.text, fontWeight: '800', fontSize: 14 },
   /** A switch's cell in the top rows: same footprint as a button. */
   toggleCell: { flex: 1, height: TOP_BTN_H },
+  /** The ＋ (save set) button at the end of the bottom row: square, picker height. */
+  saveSetBtn: { flex: 0, width: 46, height: CONTROL_H },
+  saveSetText: { color: theme.text, fontSize: 22, fontWeight: '800', marginTop: -2 },
   /** The Offense/Defense switch beside the pickers: their height, narrower. */
   toggleCellTall: { flex: 0.8, height: CONTROL_H },
   /** Basketball board controls below the court. */

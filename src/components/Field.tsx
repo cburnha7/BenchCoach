@@ -97,7 +97,7 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot }: Props) {
       // and the radius tracks the current disc size.
       const m = useMatch.getState().match;
       if (m) {
-        const capSlots = ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx);
+        const capSlots = ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx, m.customSets);
         const cap = capSlots.length || m.roster.length;
         const shownIds = new Set(
           m.roster.filter((p) => p.onField).slice(0, cap).map((p) => p.id)
@@ -218,15 +218,24 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot }: Props) {
     match.size,
     match.courtMode,
     match.side,
-    match.formationIdx
+    match.formationIdx,
+    match.customSets
   );
-  const labels = ourLabels(match.sport, match.size, match.courtMode, match.side, match.formationIdx);
+  const labels = ourLabels(
+    match.sport,
+    match.size,
+    match.courtMode,
+    match.side,
+    match.formationIdx,
+    match.customSets
+  );
   const opponentLabels = oppLabels(
     match.sport,
     match.size,
     match.courtMode,
     match.side,
-    match.opponent.formationIdx
+    match.opponent.formationIdx,
+    match.customSets
   );
   // A view can show fewer than everyone on the field: a 10v10 lacrosse zone
   // only shows the six on-side players. The formation's slot count is the cap;

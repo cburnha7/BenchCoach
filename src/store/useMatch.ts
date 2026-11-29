@@ -8,6 +8,7 @@ import { emptyRotation, normalizeRotation, pruneRotation } from '../lib/rotation
 import {
   ourFormations,
   ourSlots,
+  ourLabels,
   oppFormations,
   oppSlots,
   type CourtMode,
@@ -23,6 +24,8 @@ import {
   type MatchState,
   type PassArrow,
   type Player,
+  type CustomSet,
+  type CustomSetKind,
   type QueuedSub,
   type RotationPlan,
   type Side,
@@ -39,11 +42,11 @@ const slotsOf = (m: MatchState) => {
   ) {
     return bballManSlots(m.size, m.opponent.formationIdx, m.courtMode, true);
   }
-  return ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx);
+  return ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx, m.customSets);
 };
 /** How many formations our side offers for this mode/size. */
 const formCount = (m: MatchState) =>
-  ourFormations(m.sport, m.size, m.courtMode, m.side).length;
+  ourFormations(m.sport, m.size, m.courtMode, m.side, m.customSets).length;
 /** Opponent slots (the opposite role) for the active layout. When we're on
  *  offense, the opponent's man defense mirrors our offense set. */
 const oppSlotsOf = (m: MatchState, idx: number) => {
@@ -54,11 +57,37 @@ const oppSlotsOf = (m: MatchState, idx: number) => {
   ) {
     return bballManSlots(m.size, m.formationIdx, m.courtMode, false);
   }
-  return oppSlots(m.sport, m.size, m.courtMode, m.side, idx);
+  return oppSlots(m.sport, m.size, m.courtMode, m.side, idx, m.customSets);
 };
 /** How many formations the opponent has for the active layout. */
 const oppCount = (m: MatchState) =>
-  oppFormations(m.sport, m.size, m.courtMode, m.side).length;
+  oppFormations(m.sport, m.size, m.courtMode, m.side, m.customSets).length;
+
+/**
+ * The on-court players in position order (1–5): each claims the nearest
+ * unclaimed slot of the current formation, the same way the board labels
+ * them, so a saved set keeps position 1 where the point was.
+ */
+const inPositionOrder = (m: MatchState): Player[] => {
+  const slots = slotsOf(m);
+  const onCourt = m.roster.filter((p) => p.onField);
+  const claimed = new Set<number>();
+  const withSlot = onCourt.map((p) => {
+    let best = -1;
+    let bestD = Infinity;
+    slots.forEach((s, i) => {
+      if (claimed.has(i)) return;
+      const d = (s.x - p.x) ** 2 + (s.y - p.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best >= 0) claimed.add(best);
+    return { p, slot: best >= 0 ? best : Number.MAX_SAFE_INTEGER };
+  });
+  return withSlot.sort((a, b) => a.slot - b.slot).map((x) => x.p);
+};
 /** Put on-field players onto `slots` in order, re-homing them there. */
 const placeOnSlots = (roster: Player[], slots: { x: number; y: number }[]) => {
   let i = 0;
@@ -135,6 +164,7 @@ function emptyMatch(teamId: string, size: TeamSize, sport: Sport): MatchState {
     queue: [],
     rotation: emptyRotation(),
     rotationStep: 0,
+    customSets: [],
     formationIdx: 0,
     courtMode: 'full',
     side: 'offense',
@@ -223,6 +253,11 @@ type MatchStore = {
   runQueued: (index: number) => void;
   runAllQueued: () => void;
 
+  // Saved sets (basketball)
+  /** Save where the five stand now as a named set for the current side/court. */
+  saveCustomSet: (name: string, kind: CustomSetKind) => void;
+  deleteCustomSet: (id: string) => void;
+
   // Pre-planned rotation
   setRotation: (plan: RotationPlan) => void;
   /**
@@ -296,7 +331,13 @@ export const useMatch = create<MatchStore>((set, get) => {
           0,
           Math.max(
             0,
-            ourFormations(sport, size, base.courtMode ?? 'full', base.side ?? 'offense').length - 1
+            ourFormations(
+              sport,
+              size,
+              base.courtMode ?? 'full',
+              base.side ?? 'offense',
+              base.customSets ?? []
+            ).length - 1
           )
         ),
         // Basketball subs are instant, so a queue saved by an older build has
@@ -737,6 +778,62 @@ export const useMatch = create<MatchStore>((set, get) => {
         formationIdx: clamp(idx, 0, Math.max(0, formCount(m) - 1)),
       }));
       get().applyFormation();
+      // A saved set play remembers the opponent markers it was drawn against.
+      const m = get().match;
+      if (!m || !m.opponent.on) return;
+      const chosen = ourFormations(m.sport, m.size, m.courtMode, m.side, m.customSets)[
+        m.formationIdx
+      ];
+      const saved = chosen?.id ? m.customSets.find((c) => c.id === chosen.id) : undefined;
+      if (saved?.opponents?.length) {
+        patch((mm) => ({
+          ...mm,
+          opponent: { ...mm.opponent, pos: saved.opponents!.map((p) => ({ ...p })) },
+        }));
+      }
+    },
+
+    // ---------------- saved sets ----------------
+
+    saveCustomSet: (name, kind) => {
+      patch((m) => {
+        const ordered = inPositionOrder(m);
+        const labels = ourLabels(m.sport, m.size, m.courtMode, m.side, m.formationIdx, m.customSets);
+        const set: CustomSet = {
+          id: makeId('set'),
+          name,
+          kind,
+          side: m.side,
+          courtMode: m.courtMode,
+          slots: ordered.map((p) => ({ x: p.x, y: p.y })),
+          labels: ordered.map((_, i) => labels[i] ?? String(i + 1)),
+          opponents:
+            kind === 'play' && m.opponent.on && m.opponent.pos
+              ? m.opponent.pos.map((p) => ({ ...p }))
+              : undefined,
+        };
+        const next = { ...m, customSets: [...m.customSets, set] };
+        // Select the new set: it's where the players already are.
+        const list = ourFormations(next.sport, next.size, next.courtMode, next.side, next.customSets);
+        const idx = list.findIndex((f) => f.id === set.id);
+        return { ...next, formationIdx: idx >= 0 ? idx : next.formationIdx };
+      });
+    },
+
+    deleteCustomSet: (id) => {
+      patch((m) => {
+        const current = ourFormations(m.sport, m.size, m.courtMode, m.side, m.customSets)[m.formationIdx];
+        const next = { ...m, customSets: m.customSets.filter((c) => c.id !== id) };
+        const list = ourFormations(next.sport, next.size, next.courtMode, next.side, next.customSets);
+        // Keep the same selection by identity; fall back to the first set.
+        const keep = current?.id ? list.findIndex((f) => f.id === current.id) : m.formationIdx;
+        next.formationIdx = clamp(keep >= 0 ? keep : 0, 0, Math.max(0, list.length - 1));
+        next.opponent = {
+          ...next.opponent,
+          formationIdx: clamp(next.opponent.formationIdx, 0, Math.max(0, oppCount(next) - 1)),
+        };
+        return next;
+      });
     },
 
     applyFormation: () => {

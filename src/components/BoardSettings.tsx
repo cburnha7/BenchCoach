@@ -62,7 +62,7 @@ export function BoardSettings({
         {!isHoops && match.opponent.on && (
           <View style={styles.oppFormation}>
             <FormationPicker
-              formations={oppFormations(match.sport, match.size, match.courtMode, match.side)}
+              formations={oppFormations(match.sport, match.size, match.courtMode, match.side, match.customSets)}
               index={match.opponent.formationIdx}
               onSelect={setOpponentFormation}
               title="Opponent formation"

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -11,8 +12,11 @@ import * as Haptics from 'expo-haptics';
 import { theme, radius, CONTROL_H } from '../lib/theme';
 
 type Props = {
-  /** The formations to choose from (names shown in the list). */
-  formations: { name: string }[];
+  /** The formations to choose from (names shown in the list). Saved sets carry
+   *  a kind and id; they're listed under "Base sets" / "Set plays" headers. */
+  formations: { name: string; kind?: 'base' | 'play'; id?: string }[];
+  /** Hold a saved set to delete it. */
+  onDeleteSaved?: (id: string) => void;
   index: number;
   onSelect: (index: number) => void;
   /** Small prefix shown in the trigger (e.g. "OFF") to label the picker. */
@@ -44,6 +48,7 @@ export function FormationPicker({
   fill = false,
   compact = false,
   title = 'Formation',
+  onDeleteSaved,
 }: Props) {
   const [open, setOpen] = useState(false);
   const current = formations[index];
@@ -52,6 +57,26 @@ export function FormationPicker({
     void Haptics.selectionAsync();
     onSelect(i);
     setOpen(false);
+  };
+
+  const confirmDelete = (f: { name: string; id?: string }) => {
+    if (!f.id || !onDeleteSaved) return;
+    const id = f.id;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert(`Delete "${f.name}"?`, 'This saved set will be removed from the list.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => onDeleteSaved(id) },
+    ]);
+  };
+
+  // Section headers only once there's a saved set; built-ins count as base.
+  const hasSaved = formations.some((f) => !!f.id);
+  const firstPlay = formations.findIndex((f) => f.kind === 'play');
+  const headerFor = (i: number): string | null => {
+    if (!hasSaved) return null;
+    if (i === 0) return 'Base sets';
+    if (i === firstPlay) return 'Set plays';
+    return null;
   };
 
   return (
@@ -96,16 +121,27 @@ export function FormationPicker({
             style={styles.list}
             renderItem={({ item, index: i }) => {
               const on = i === index;
+              const header = headerFor(i);
               return (
-                <Pressable
-                  style={[styles.row, on && styles.rowOn]}
-                  onPress={() => choose(i)}
-                >
-                  <Text style={[styles.rowText, on && styles.rowTextOn]}>
-                    {item.name}
-                  </Text>
-                  {on && <Text style={styles.check}>✓</Text>}
-                </Pressable>
+                <>
+                  {header && <Text style={styles.section}>{header}</Text>}
+                  <Pressable
+                    style={[styles.row, on && styles.rowOn]}
+                    onPress={() => choose(i)}
+                    onLongPress={item.id ? () => confirmDelete(item) : undefined}
+                    delayLongPress={350}
+                  >
+                    <Text style={[styles.rowText, on && styles.rowTextOn]}>
+                      {item.name}
+                    </Text>
+                    <View style={styles.rowRight}>
+                      {item.id && (
+                        <Text style={[styles.tag, on && styles.tagOn]}>SAVED</Text>
+                      )}
+                      {on && <Text style={styles.check}>✓</Text>}
+                    </View>
+                  </Pressable>
+                </>
               );
             }}
           />
@@ -189,6 +225,31 @@ const styles = StyleSheet.create({
     backgroundColor: theme.control,
   },
   rowOn: { backgroundColor: theme.text },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  section: {
+    color: theme.textDim,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    marginTop: 8,
+    marginBottom: 6,
+    marginLeft: 4,
+  },
+  tag: {
+    color: theme.textDim,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: theme.surfaceAlt,
+    borderWidth: 1,
+    borderColor: theme.border,
+    overflow: 'hidden',
+  },
+  tagOn: { color: '#3a4660', backgroundColor: '#dfe4ee', borderColor: '#c7cedd' },
   rowText: { color: theme.text, fontSize: 16, fontWeight: '600' },
   rowTextOn: { color: theme.bg, fontWeight: '700' },
   check: { color: theme.bg, fontSize: 16, fontWeight: '800' },

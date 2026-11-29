@@ -4,7 +4,14 @@
 export type Slot = { x: number; y: number };
 /** `labels` is authored per-slot for sports (basketball) that don't derive
  *  position codes from geometry the way soccer does. */
-export type Formation = { name: string; slots: Slot[]; labels?: string[] };
+export type Formation = {
+  name: string;
+  slots: Slot[];
+  labels?: string[];
+  /** Saved (user) sets only: what they are and which saved set they came from. */
+  kind?: 'base' | 'play';
+  id?: string;
+};
 /** Widened to a plain number so other sports (basketball 5v5) fit the same
  *  types; soccer still only ever uses 7 / 9 / 11. */
 export type TeamSize = number;
