@@ -24,7 +24,7 @@ import { SlideToggle } from '../../src/components/SlideToggle';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
 import { ourFormations } from '../../src/lib/sports';
-import { DEFAULT_COLOR } from '../../src/lib/types';
+import { DEFAULT_COLOR, FOUL_OUT, isFouledOutLax } from '../../src/lib/types';
 import { theme, radius, mix, CONTROL_H } from '../../src/lib/theme';
 
 /** Height of the basketball top-row controls: shorter than CONTROL_H (46),
@@ -139,32 +139,55 @@ export default function TeamScreen() {
     else setOpponentFormation(i);
   };
 
-  // Basketball: the pre-planned rotation's "Next" bar. Shows the next wave's
-  // incoming players; one tap puts that lineup on the court (instant subs).
-  // Once every wave has run it offers to start over from Wave 1.
+  // Basketball: the pre-planned rotation's bar above the court. One tap puts
+  // the next wave's lineup on the floor (instant subs). States:
+  //   Start · Wave 1   — fresh plan and the floor doesn't match Wave 1 yet
+  //   Next · Wave k    — puts wave k on, swapping everyone who changes
+  //   All waves done   — tap to start over from Wave 1
   const rotationBar = (() => {
     if (!ready || !isHoops) return null;
     const { rotation, rotationStep } = match;
-    const waves = rotation.lineups.length - 1;
-    if (waves <= 0) return null;
-    const done = rotationStep >= waves;
+    const L = rotation.lineups;
+    if (L.length === 0 || (L.length === 1 && L[0].length === 0)) return null;
     const byId = new Map(match.roster.map((p) => [p.id, p]));
     const first = (id: string) => byId.get(id)?.name.trim().split(/\s+/)[0] ?? '';
-    let label: string;
-    if (done) {
-      label = 'All waves done · tap to start over from Wave 1';
+    const available = (id: string) =>
+      byId.has(id) &&
+      !match.scratched.includes(id) &&
+      match.cards[id] !== 'red' &&
+      (match.fouls[id] ?? 0) < FOUL_OUT &&
+      !isFouledOutLax(match.penalties[id]);
+    const onCourt = new Set(match.roster.filter((p) => p.onField).map((p) => p.id));
+    // The floor "matches" a wave when everyone available in it is out there.
+    const synced = (ids: string[]) => ids.filter(available).every((id) => onCourt.has(id));
+
+    let target: number;
+    let title: string;
+    let done = false;
+    if (rotationStep === 0 && !synced(L[0])) {
+      target = 0;
+      title = `Start · Wave 1 of ${L.length}`;
+    } else if (rotationStep + 1 < L.length) {
+      target = rotationStep + 1;
+      title = `Next · Wave ${target + 1} of ${L.length}`;
+    } else if (L.length === 1) {
+      return null; // one wave, already on the floor
     } else {
-      const next = rotation.lineups[rotationStep + 1] ?? [];
-      const onCourt = new Set(match.roster.filter((p) => p.onField).map((p) => p.id));
-      const incoming = next.filter((id) => !onCourt.has(id)).map(first).filter(Boolean);
-      label =
-        `Next · Wave ${rotationStep + 2} of ${rotation.lineups.length}` +
-        (incoming.length ? ` · ${incoming.join(', ')} in` : ' · already on');
+      done = true;
+      target = 0;
+      title = 'All waves done · tap to start over from Wave 1';
     }
+    const incoming = L[target]
+      .filter((id) => !onCourt.has(id) && available(id))
+      .map(first)
+      .filter(Boolean);
+    const label = done
+      ? title
+      : `${title}${incoming.length ? ` · ${incoming.join(', ')} in` : ' · already on'}`;
     return (
       <Pressable
         style={({ pressed }) => [styles.nextBar, done && styles.nextBarDone, pressed && styles.pressed]}
-        onPress={() => applyRotationLineup(done ? 0 : rotationStep + 1)}
+        onPress={() => applyRotationLineup(target)}
       >
         <Text style={[styles.nextBarText, done && styles.nextBarTextDone]} numberOfLines={1}>
           {label}
