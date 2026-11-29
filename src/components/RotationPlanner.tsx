@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,9 +38,10 @@ export function RotationPlanner({ color }: Props) {
   // A page to jump to once the pager has laid out a newly added wave.
   const pendingPage = useRef<number | null>(null);
   const [page, setPage] = useState(0);
-  // A bench player picked while the court is full: the next court player
-  // tapped swaps with them.
-  const [pendingIn, setPendingIn] = useState<string | null>(null);
+  // The sub popup: tapping one of the five (`outId`) lists the bench and the
+  // pick takes that exact position; tapping a bench player when the five are
+  // full (`inId`) lists the positions and the pick is who they replace.
+  const [sub, setSub] = useState<{ k: number; outId?: string; inId?: string } | null>(null);
 
   if (!match) return null;
 
@@ -68,12 +70,10 @@ export function RotationPlanner({ color }: Props) {
 
   const goTo = (i: number) => {
     setPage(i);
-    setPendingIn(null);
     scrollRef.current?.scrollTo({ x: i * width, animated: true });
   };
   const onPaged = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     setPage(Math.round(e.nativeEvent.contentOffset.x / width));
-    setPendingIn(null);
   };
   const onPagerSized = () => {
     if (pendingPage.current == null) return;
@@ -83,25 +83,34 @@ export function RotationPlanner({ color }: Props) {
   };
 
   // ---- editing a page's lineup
-  const takeOff = (k: number, id: string) => {
+  /** Tapping one of the five opens the bench popup for that position. */
+  const tapCourt = (k: number, id: string) => {
     tap();
-    const lineup = lineups[k].filter((x) => x !== id);
-    if (pendingIn && !lineup.includes(pendingIn)) {
-      lineup.push(pendingIn);
-      setPendingIn(null);
-    }
-    setLineup(k, lineup);
+    setSub({ k, outId: id });
   };
-  const putOn = (k: number, id: string) => {
+  /** Tapping a bench player fills an open spot, or asks which position. */
+  const tapBench = (k: number, id: string) => {
     tap();
     const lineup = lineups[k];
-    if (lineup.length < size) {
-      setLineup(k, [...lineup, id]);
-      setPendingIn(null);
-    } else {
-      // Court is full: remember them, the next court player tapped swaps.
-      setPendingIn((cur) => (cur === id ? null : id));
-    }
+    if (lineup.length < size) setLineup(k, [...lineup, id]);
+    else setSub({ k, inId: id });
+  };
+  /** `inId` takes `outId`'s position (same index, so 1–5 hold). */
+  const replace = (k: number, outId: string, inId: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setLineup(
+      k,
+      lineups[k].map((x) => (x === outId ? inId : x))
+    );
+    setSub(null);
+  };
+  const vacate = (k: number, outId: string) => {
+    tap();
+    setLineup(
+      k,
+      lineups[k].filter((x) => x !== outId)
+    );
+    setSub(null);
   };
   const useCourt = () => {
     tap();
@@ -131,19 +140,14 @@ export function RotationPlanner({ color }: Props) {
 
   const row = (p: Player, on: boolean, k: number, slot?: number) => {
     const off = unavailable.has(p.id);
-    const pending = pendingIn === p.id;
     const n = counts[p.id] ?? 0;
     // Consecutive waves in this state, ending here: 2+ is worth a flag.
     const run = streakAt(match.rotation, k, p.id, on);
     return (
       <Pressable
         key={p.id}
-        style={[
-          styles.row,
-          on && { backgroundColor: mix(color, 0.86) },
-          pending && styles.rowPending,
-        ]}
-        onPress={() => (on ? takeOff(k, p.id) : putOn(k, p.id))}
+        style={[styles.row, on && { backgroundColor: mix(color, 0.86) }]}
+        onPress={() => (on ? tapCourt(k, p.id) : tapBench(k, p.id))}
       >
         {on && <View style={[styles.accentBar, { backgroundColor: color }]} />}
         {slot != null && <Text style={styles.slotNo}>{slot}</Text>}
@@ -158,20 +162,14 @@ export function RotationPlanner({ color }: Props) {
         <Text style={[styles.name, off && styles.nameOff]} numberOfLines={1}>
           {p.name}
         </Text>
-        {pending ? (
-          <Text style={styles.pendingText}>next on</Text>
-        ) : (
-          <>
-            {run >= 2 && (
-              <Text style={[styles.run, on ? styles.runOn : styles.runOff]}>
-                {run} {on ? 'on' : 'off'} in a row
-              </Text>
-            )}
-            <Text style={[styles.count, n === 0 && styles.countZero]}>
-              {n}/{lineups.length}
-            </Text>
-          </>
+        {run >= 2 && (
+          <Text style={[styles.run, on ? styles.runOn : styles.runOff]}>
+            {run} {on ? 'on' : 'off'} in a row
+          </Text>
         )}
+        <Text style={[styles.count, n === 0 && styles.countZero]}>
+          {n}/{lineups.length}
+        </Text>
       </Pressable>
     );
   };
@@ -224,7 +222,7 @@ export function RotationPlanner({ color }: Props) {
         <View style={[styles.capRow, styles.capRowGap]}>
           <Text style={styles.cap}>Bench</Text>
           <Text style={styles.capCount}>
-            {pendingIn && lineup.length >= size ? 'now tap who comes off' : lineup.length >= size ? 'tap one, then who they replace' : 'tap to put on'}
+            {lineup.length >= size ? 'tap a position above to sub' : 'tap to put on'}
           </Text>
         </View>
         {bench.length ? bench.map((p) => row(p, false, k)) : <Text style={styles.none}>Nobody</Text>}
@@ -285,7 +283,98 @@ export function RotationPlanner({ color }: Props) {
       >
         {lineups.map((_, k) => pageView(k))}
       </ScrollView>
+
+      <SubPopup
+        sub={sub}
+        lineups={lineups}
+        roster={match.roster}
+        unavailable={unavailable}
+        color={color}
+        onReplace={replace}
+        onVacate={vacate}
+        onClose={() => setSub(null)}
+      />
     </View>
+  );
+}
+
+type PopupProps = {
+  sub: { k: number; outId?: string; inId?: string } | null;
+  lineups: string[][];
+  roster: Player[];
+  unavailable: Set<string>;
+  color: string;
+  onReplace: (k: number, outId: string, inId: string) => void;
+  onVacate: (k: number, outId: string) => void;
+  onClose: () => void;
+};
+
+/**
+ * The sub popup for a rotation page. For a court player: the bench, and the
+ * pick takes their position. For a bench player (five already on): the five
+ * positions, and the pick is who they replace.
+ */
+function SubPopup({ sub, lineups, roster, unavailable, color, onReplace, onVacate, onClose }: PopupProps) {
+  const byId = new Map(roster.map((p) => [p.id, p]));
+  const lineup = sub ? lineups[sub.k] ?? [] : [];
+  const subject = sub ? byId.get(sub.outId ?? sub.inId ?? '') : undefined;
+  const forCourt = !!sub?.outId;
+  const options: { p: Player; pos?: number }[] = forCourt
+    ? roster.filter((p) => !lineup.includes(p.id)).map((p) => ({ p }))
+    : lineup
+        .map((id, i) => ({ p: byId.get(id), pos: i + 1 }))
+        .filter((x): x is { p: Player; pos: number } => !!x.p);
+  const position = forCourt && sub ? lineup.indexOf(sub.outId!) + 1 : 0;
+
+  return (
+    <Modal visible={!!sub} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View style={styles.popup}>
+        <View style={styles.popupHead}>
+          <View style={[styles.badge, { backgroundColor: color }]}>
+            <Text style={styles.badgeText}>{subject ? badgeLabel(subject) : ''}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.popupTitle} numberOfLines={1}>
+              {subject?.name ?? ''}
+            </Text>
+            <Text style={styles.popupSub}>
+              {forCourt
+                ? `position ${position} · tap who takes it`
+                : 'tap the position they take'}
+            </Text>
+          </View>
+          <Pressable onPress={onClose} hitSlop={10}>
+            <Text style={styles.popupClose}>✕</Text>
+          </Pressable>
+        </View>
+        {options.length === 0 && <Text style={styles.none}>Nobody on the bench.</Text>}
+        <ScrollView style={styles.popupList}>
+          {options.map(({ p, pos }) => (
+            <Pressable
+              key={p.id}
+              style={styles.popupRow}
+              onPress={() =>
+                sub && (forCourt ? onReplace(sub.k, sub.outId!, p.id) : onReplace(sub.k, p.id, sub.inId!))
+              }
+            >
+              {pos != null && <Text style={styles.slotNo}>{pos}</Text>}
+              <View style={[styles.badge, { backgroundColor: pos != null ? color : theme.surfaceAlt }]}>
+                <Text style={styles.badgeText}>{badgeLabel(p)}</Text>
+              </View>
+              <Text style={[styles.name, unavailable.has(p.id) && styles.nameOff]} numberOfLines={1}>
+                {p.name}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        {forCourt && sub && (
+          <Pressable style={styles.vacate} onPress={() => onVacate(sub.k, sub.outId!)} hitSlop={6}>
+            <Text style={styles.vacateText}>Leave the position empty</Text>
+          </Pressable>
+        )}
+      </View>
+    </Modal>
   );
 }
 
@@ -356,7 +445,6 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     overflow: 'hidden',
   },
-  rowPending: { borderColor: theme.live },
   accentBar: {
     position: 'absolute',
     left: 0,
@@ -388,7 +476,6 @@ const styles = StyleSheet.create({
   run: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.3 },
   runOn: { color: theme.queued },
   runOff: { color: theme.textDim },
-  pendingText: { color: theme.live, fontSize: 12, fontWeight: '800', textTransform: 'uppercase' },
   slotNo: {
     color: theme.textDim,
     fontSize: 14,
@@ -398,6 +485,42 @@ const styles = StyleSheet.create({
     marginRight: -4,
     fontVariant: ['tabular-nums'],
   },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: theme.scrim },
+  popup: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 24,
+    backgroundColor: theme.surface,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: theme.border,
+    padding: 18,
+    maxHeight: '72%',
+  },
+  popupHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 12,
+    marginBottom: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.border,
+  },
+  popupTitle: { color: theme.text, fontSize: 18, fontWeight: '800' },
+  popupSub: { color: theme.textDim, fontSize: 13, marginTop: 2 },
+  popupClose: { color: theme.textDim, fontSize: 18, paddingHorizontal: 4 },
+  popupList: { flexGrow: 0 },
+  popupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.border,
+  },
+  vacate: { alignItems: 'center', paddingTop: 14, paddingBottom: 2 },
+  vacateText: { color: theme.danger, fontWeight: '800', fontSize: 14 },
   addRow: { flexDirection: 'row', gap: 8 },
   addRowGap: { marginTop: 10 },
   addWave: {
