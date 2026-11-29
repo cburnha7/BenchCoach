@@ -139,7 +139,7 @@ export default function TeamScreen() {
 
   // Basketball: the pre-planned rotation's "Next" bar. Shows the next wave's
   // incoming players; one tap puts that lineup on the court (instant subs).
-  // Once every wave has run it offers to put the starters back on.
+  // Once every wave has run it offers to start over from Wave 1.
   const rotationBar = (() => {
     if (!ready || !isHoops) return null;
     const { rotation, rotationStep } = match;
@@ -150,13 +150,13 @@ export default function TeamScreen() {
     const first = (id: string) => byId.get(id)?.name.trim().split(/\s+/)[0] ?? '';
     let label: string;
     if (done) {
-      label = 'Rotation done · tap to put the starters back on';
+      label = 'All waves done · tap to start over from Wave 1';
     } else {
       const next = rotation.lineups[rotationStep + 1] ?? [];
       const onCourt = new Set(match.roster.filter((p) => p.onField).map((p) => p.id));
       const incoming = next.filter((id) => !onCourt.has(id)).map(first).filter(Boolean);
       label =
-        `Next · wave ${rotationStep + 1} of ${waves}` +
+        `Next · Wave ${rotationStep + 2} of ${rotation.lineups.length}` +
         (incoming.length ? ` · ${incoming.join(', ')} in` : ' · already on');
     }
     return (

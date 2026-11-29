@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useMatch } from '../store/useMatch';
-import { lineupCounts, waveDiff } from '../lib/rotation';
+import { lineupCounts, streakAt, waveDiff } from '../lib/rotation';
 import { badgeLabel, FOUL_OUT, isFouledOutLax, type Player } from '../lib/types';
 import { theme, radius, mix } from '../lib/theme';
 
@@ -21,12 +21,13 @@ type Props = { color: string };
 const shortName = (p: Player) => p.name.trim().split(/\s+/)[0] ?? p.name;
 
 /**
- * The rotation planner: pages you swipe through, one per lineup. Page 0 is
- * the starters; every page after it is the court after the next wave of subs.
+ * The rotation planner: pages you swipe through, one per wave (Wave 1 is the
+ * opening five, each later wave the court after the next round of subs).
  * Each page is the roster laid out like the Squad list — who's on the court
  * on top, the bench below — and you tap a player to move them off or on. A
- * new wave starts as a copy of the lineup before it, so you only change the
- * swaps. The plan is saved with the team.
+ * new wave starts as a copy of the one before it, so you only change the
+ * swaps. Rows flag consecutive waves on (or off) so nobody gets forgotten.
+ * The plan is saved with the team.
  */
 export function RotationPlanner({ color }: Props) {
   const { width } = useWindowDimensions();
@@ -126,12 +127,14 @@ export function RotationPlanner({ color }: Props) {
   };
 
   const onCourtNow = match.rotationStep;
-  const pageLabel = (i: number) => (i === 0 ? 'Starters' : `Wave ${i}`);
+  const pageLabel = (i: number) => `Wave ${i + 1}`;
 
   const row = (p: Player, on: boolean, k: number, slot?: number) => {
     const off = unavailable.has(p.id);
     const pending = pendingIn === p.id;
     const n = counts[p.id] ?? 0;
+    // Consecutive waves in this state, ending here: 2+ is worth a flag.
+    const run = streakAt(match.rotation, k, p.id, on);
     return (
       <Pressable
         key={p.id}
@@ -158,9 +161,16 @@ export function RotationPlanner({ color }: Props) {
         {pending ? (
           <Text style={styles.pendingText}>next on</Text>
         ) : (
-          <Text style={[styles.count, n === 0 && styles.countZero]}>
-            {n}/{lineups.length}
-          </Text>
+          <>
+            {run >= 2 && (
+              <Text style={[styles.run, on ? styles.runOn : styles.runOff]}>
+                {run} {on ? 'on' : 'off'} in a row
+              </Text>
+            )}
+            <Text style={[styles.count, n === 0 && styles.countZero]}>
+              {n}/{lineups.length}
+            </Text>
+          </>
         )}
       </Pressable>
     );
@@ -375,6 +385,9 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   countZero: { color: theme.queued },
+  run: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.3 },
+  runOn: { color: theme.queued },
+  runOff: { color: theme.textDim },
   pendingText: { color: theme.live, fontSize: 12, fontWeight: '800', textTransform: 'uppercase' },
   slotNo: {
     color: theme.textDim,

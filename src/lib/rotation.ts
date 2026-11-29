@@ -61,5 +61,19 @@ export function waveDiff(plan: RotationPlan, k: number): { out: string[]; in: st
   };
 }
 
+/**
+ * How many consecutive lineups, ending at lineup k, the player has been on
+ * (`on` true) or off (`on` false). 1 means "just this one".
+ */
+export function streakAt(plan: RotationPlan, k: number, id: string, on: boolean): number {
+  let n = 0;
+  for (let i = k; i >= 0; i--) {
+    const isOn = plan.lineups[i]?.includes(id) ?? false;
+    if (isOn !== on) break;
+    n++;
+  }
+  return n;
+}
+
 export const rotationIsEmpty = (plan: RotationPlan) =>
   plan.lineups.length <= 1 && (plan.lineups[0]?.length ?? 0) === 0;
