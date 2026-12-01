@@ -57,7 +57,10 @@ type Props = {
   /**
    * Nodes pinned to the court's top-left and bottom-left. When the stage
    * leaves a wide enough gutter beside it (a tall full court on a tablet)
-   * they sit in the gutter; otherwise they sit on the court itself.
+   * they sit in the gutter; otherwise they sit on the court itself. The
+   * top-left one is informational: it's drawn UNDER the discs and ignores
+   * touches, so players can sit right on top of it. The bottom-left one is
+   * a button and stays above everything.
    */
   corners?: { topLeft?: React.ReactNode; bottomLeft?: React.ReactNode };
 };
@@ -331,6 +334,14 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners }:
           </View>
           <View pointerEvents="none" style={styles.rim} />
 
+          {/* Background corner (the bench bubble): under the discs, no touches.
+              Only when it sits on the court; in a gutter it's placed below. */}
+          {corners?.topLeft && (box.width - stageW) / 2 < 110 && (
+            <View pointerEvents="none" style={styles.cornerBack}>
+              {corners.topLeft}
+            </View>
+          )}
+
           {/* Draw layer: captures freehand strokes on empty space, below the
               discs so players keep their own drags. */}
           <GestureDetector gesture={boardGesture}>
@@ -461,7 +472,9 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners }:
           : { left: gutter + 8, width: stageW * 0.5, top: stageTop + 8, height: stageH - 16 };
         return (
           <View pointerEvents="box-none" style={[styles.corners, frame]}>
-            <View pointerEvents="box-none">{corners.topLeft}</View>
+            {/* On the court the top-left node is already drawn under the
+                discs; in the gutter nothing overlaps, so draw it here. */}
+            <View pointerEvents="none">{inGutter ? corners.topLeft : null}</View>
             <View pointerEvents="box-none">{corners.bottomLeft}</View>
           </View>
         );
@@ -539,6 +552,7 @@ function EmptySlot({
 const styles = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   corners: { position: 'absolute', justifyContent: 'space-between', alignItems: 'flex-start' },
+  cornerBack: { position: 'absolute', left: 8, top: 8, maxWidth: '50%' },
   slotTouch: {
     position: 'absolute',
     left: 0,
