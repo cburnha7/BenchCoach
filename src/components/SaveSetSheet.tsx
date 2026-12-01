@@ -1,17 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Dimensions,
-  Keyboard,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type KeyboardEvent,
-} from 'react-native';
+import React, { useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, radius } from '../lib/theme';
 import type { CustomSetKind } from '../lib/types';
 
@@ -29,38 +19,10 @@ type Props = {
  * markers if they're on). Both land in the formation dropdown.
  */
 export function SaveSetSheet({ visible, context, onClose, onSave }: Props) {
+  const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CustomSetKind>('base');
   const ok = name.trim().length > 0;
-
-  // How much of the screen the keyboard covers. KeyboardAvoidingView doesn't
-  // behave inside a transparent Modal (and not at all with an auto-focused
-  // field), so follow the keyboard's own frame: overlap is the screen height
-  // minus where the keyboard's top lands (0 for a floating iPad keyboard).
-  const [kb, setKb] = useState(0);
-  useEffect(() => {
-    if (!visible) {
-      setKb(0);
-      return;
-    }
-    const onFrame = (e: KeyboardEvent) => {
-      const screenH = Dimensions.get('window').height;
-      const top = e.endCoordinates?.screenY ?? screenH;
-      setKb(Math.max(0, screenH - top));
-    };
-    const onHide = () => setKb(0);
-    const subs =
-      Platform.OS === 'ios'
-        ? [
-            Keyboard.addListener('keyboardWillChangeFrame', onFrame),
-            Keyboard.addListener('keyboardWillHide', onHide),
-          ]
-        : [
-            Keyboard.addListener('keyboardDidShow', onFrame),
-            Keyboard.addListener('keyboardDidHide', onHide),
-          ];
-    return () => subs.forEach((s) => s.remove());
-  }, [visible]);
 
   const save = () => {
     if (!ok) return;
@@ -72,11 +34,14 @@ export function SaveSetSheet({ visible, context, onClose, onSave }: Props) {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      {/* The sheet sits at the bottom, so it rides up by the keyboard's
-          overlap (the name field auto-focuses) or the keyboard covers it. */}
-      <View style={[styles.avoid, { paddingBottom: kb }]} pointerEvents="box-none">
+      {/* Anchored at the TOP of the screen on purpose: the name field
+          auto-focuses, and a bottom sheet ends up under the keyboard however
+          it's made to "avoid" it (keyboard-avoiding views don't work inside a
+          transparent Modal on iOS, and the iPad's keyboard frames vary). Up
+          here nothing can cover it. */}
+      <View style={[styles.top, { paddingTop: insets.top + 24 }]} pointerEvents="box-none">
       <View style={styles.sheet}>
         <View style={styles.grip} />
         <Text style={styles.title}>Save set</Text>
@@ -131,11 +96,11 @@ export function SaveSetSheet({ visible, context, onClose, onSave }: Props) {
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: theme.scrim },
-  /** Fills the screen and pins the sheet to the bottom; shrinks for the keyboard. */
-  avoid: { flex: 1, justifyContent: 'flex-end' },
+  /** Top-anchored, centred, capped for the tablet. */
+  top: { alignItems: 'center', paddingHorizontal: 12 },
   sheet: {
-    marginHorizontal: 12,
-    marginBottom: 24,
+    width: '100%',
+    maxWidth: 520,
     backgroundColor: theme.surface,
     borderRadius: radius.xl,
     borderWidth: 1,
