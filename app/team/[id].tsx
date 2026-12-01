@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import { MatchBackdrop } from '../../src/components/MatchBackdrop';
 import { Field } from '../../src/components/Field';
 import { ClockBar } from '../../src/components/ClockBar';
@@ -20,14 +21,12 @@ import { ThemScoreSheet } from '../../src/components/ThemScoreSheet';
 import { GameSheet } from '../../src/components/GameSheet';
 import { RosterSheet } from '../../src/components/RosterSheet';
 import { SubSheet } from '../../src/components/SubSheet';
-import { SlideToggle } from '../../src/components/SlideToggle';
-import { FlipChip } from '../../src/components/FlipChip';
 import { SaveSetSheet } from '../../src/components/SaveSetSheet';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
 import { ourFormations } from '../../src/lib/sports';
 import { DEFAULT_COLOR, FOUL_OUT, isFouledOutLax } from '../../src/lib/types';
-import { theme, radius, mix, CONTROL_H } from '../../src/lib/theme';
+import { theme, radius, CONTROL_H } from '../../src/lib/theme';
 
 /** Height of the basketball top-row controls: shorter than CONTROL_H (46),
  *  but tall enough for a toggle's caption over its track. */
@@ -342,54 +341,81 @@ export default function TeamScreen() {
            gear). Subs run from the Send Em bar, shown only when some are queued. */
         ready ? (
           <View style={styles.hoopsTop}>
-            {/* Two kinds of control, styled apart on purpose: Roster and Reset
-                are raised rectangular BUTTONS (they do something); Opponents
-                and Trace are iPhone-style switches (on/off); Full/Half is a
-                flip chip (a choice between two, tap to swap). Offense/Defense,
-                another flip chip, sits at the bottom beside the formation
-                pickers it drives. */}
+            {/* Every control on the bar is the same flat button. Opponents
+                and Trace light up (white) when on and go grey when off; the
+                court and side buttons just show the current choice and flip
+                it when tapped. */}
             <View style={styles.hoopsRow}>
               <Pressable
-                style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
                 onPress={() => setRosterOpen(true)}
               >
-                <Text style={styles.actionText}>Roster ›</Text>
+                <Text style={styles.flatText}>Roster</Text>
               </Pressable>
               {/* Clear wipes the line work (passes, trails, drawings, shots)
                   and leaves every player where they are; Reset also moves
                   everyone home. */}
               <Pressable
-                style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
                 onPress={clearBoard}
               >
-                <Text style={styles.actionText}>✕ Clear</Text>
+                <Text style={styles.flatText}>Clear</Text>
               </Pressable>
               <Pressable
-                style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
                 onPress={resetField}
               >
-                <Text style={styles.actionText}>↺ Reset</Text>
+                <Text style={styles.flatText}>Reset</Text>
               </Pressable>
             </View>
 
             <View style={styles.hoopsRow}>
-              <SlideToggle
-                label="Opponents"
-                on={match.opponent.on}
-                onToggle={toggleOpponent}
-                style={styles.toggleCell}
-              />
-              <SlideToggle
-                label="Trace"
-                on={trailsOn}
-                onToggle={() => setTrailsOn((on) => !on)}
-                style={styles.toggleCell}
-              />
-              <FlipChip
-                value={courtMode === 'half' ? 'Half court' : 'Full court'}
-                onFlip={() => setCourtMode(courtMode === 'half' ? 'full' : 'half')}
-                style={styles.toggleCell}
-              />
+              <Pressable
+                style={({ pressed }) => [
+                  styles.flatBtn,
+                  match.opponent.on && styles.flatBtnOn,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  toggleOpponent();
+                }}
+              >
+                <Text
+                  style={[
+                    styles.flatText,
+                    match.opponent.on ? styles.flatTextOn : styles.flatTextOff,
+                  ]}
+                >
+                  Opponents
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.flatBtn,
+                  trailsOn && styles.flatBtnOn,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setTrailsOn((on) => !on);
+                }}
+              >
+                <Text style={[styles.flatText, trailsOn ? styles.flatTextOn : styles.flatTextOff]}>
+                  Trace
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setCourtMode(courtMode === 'half' ? 'full' : 'half');
+                }}
+              >
+                <Text style={styles.flatText}>
+                  {courtMode === 'half' ? 'Half court' : 'Full court'}
+                </Text>
+              </Pressable>
             </View>
 
             {rotationBar}
@@ -442,11 +468,15 @@ export default function TeamScreen() {
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.hoopsRow}>
-              <FlipChip
-                value={side === 'defense' ? 'Defense' : 'Offense'}
-                onFlip={() => setSide(side === 'defense' ? 'offense' : 'defense')}
-                style={styles.toggleCellTall}
-              />
+              <Pressable
+                style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.pressed]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setSide(side === 'defense' ? 'offense' : 'defense');
+                }}
+              >
+                <Text style={styles.flatText}>{side === 'defense' ? 'Defense' : 'Offense'}</Text>
+              </Pressable>
               <FormationPicker
                 fill
                 compact
@@ -469,7 +499,7 @@ export default function TeamScreen() {
               />
               {/* Save where the five stand now as a named set. */}
               <Pressable
-                style={({ pressed }) => [styles.actionBtn, styles.saveSetBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.flatBtn, styles.saveSetBtn, pressed && styles.pressed]}
                 onPress={() => setSaveSetOpen(true)}
                 hitSlop={4}
               >
@@ -621,31 +651,29 @@ const styles = StyleSheet.create({
   segTextOn: { color: theme.bg },
   /** Basketball: two rows of four compact buttons above the court. */
   hoopsTop: { paddingHorizontal: 12, paddingTop: 8, gap: 8 },
-  /** Action BUTTON (Roster, Reset): rectangular, raised, bright edge. A touch
-   *  shorter than the standard control so the two rows don't eat the court. */
-  actionBtn: {
+  /** The one flat button every bar control uses. A touch shorter than the
+   *  standard control so the top rows don't eat the court. */
+  flatBtn: {
     flex: 1,
     height: TOP_BTN_H,
     borderRadius: radius.md,
-    backgroundColor: theme.control,
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: mix(theme.text, 0.45),
+    borderColor: theme.border,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 6,
-    shadowOpacity: 0.4,
-    elevation: 4,
+    paddingHorizontal: 8,
   },
-  actionText: { color: theme.text, fontWeight: '800', fontSize: 14 },
-  /** A switch's cell in the top rows: same footprint as a button. */
-  toggleCell: { flex: 1, height: TOP_BTN_H },
+  /** On state (Opponents, Trace): solid white, dark text. */
+  flatBtnOn: { backgroundColor: theme.text, borderColor: theme.text },
+  flatText: { color: theme.text, fontWeight: '800', fontSize: 14 },
+  flatTextOn: { color: theme.bg },
+  flatTextOff: { color: theme.textDim },
+  /** The Offense/Defense button beside the pickers: their height, narrower. */
+  sideBtn: { flex: 0.8, height: CONTROL_H },
   /** The ＋ (save set) button at the end of the bottom row: square, picker height. */
   saveSetBtn: { flex: 0, width: 46, height: CONTROL_H },
   saveSetText: { color: theme.text, fontSize: 22, fontWeight: '800', marginTop: -2 },
-  /** The Offense/Defense switch beside the pickers: their height, narrower. */
-  toggleCellTall: { flex: 0.8, height: CONTROL_H },
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
