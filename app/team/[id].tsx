@@ -220,9 +220,9 @@ export default function TeamScreen() {
           applyRotationLineup(target);
         }}
       >
-        <Text style={styles.bubbleCap}>
-          {done ? title : `Coming off · ${title}`}
-        </Text>
+        {/* Two short caption lines: the bubble grows down, not across. */}
+        <Text style={styles.bubbleCap}>{done ? title : 'Coming off'}</Text>
+        {!done && <Text style={styles.bubbleCapSub}>{title}</Text>}
         {done ? (
           <Text style={styles.bubbleNames}>Tap to start over from Wave 1</Text>
         ) : (
@@ -750,25 +750,34 @@ const styles = StyleSheet.create({
    *  shows through; the coming-off one is a button. */
   bubble: {
     alignSelf: 'flex-start',
-    maxWidth: 240,
+    maxWidth: 210,
     borderRadius: radius.lg,
     backgroundColor: 'rgba(8, 12, 22, 0.5)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.22)',
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
   },
   bubbleTap: { borderColor: 'rgba(52, 181, 106, 0.8)' },
   bubblePressed: { backgroundColor: 'rgba(52, 181, 106, 0.35)', transform: [{ scale: 0.97 }] },
   bubbleCap: {
     color: 'rgba(255, 255, 255, 0.85)',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-    marginBottom: 2,
+    marginBottom: 3,
   },
-  bubbleNames: { color: '#ffffff', fontWeight: '800', fontSize: 14, lineHeight: 19 },
+  bubbleCapSub: {
+    color: 'rgba(52, 181, 106, 0.95)',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    marginTop: -2,
+    marginBottom: 4,
+  },
+  bubbleNames: { color: '#ffffff', fontWeight: '800', fontSize: 16, lineHeight: 21 },
   bubbleStruck: { color: 'rgba(255,255,255,0.6)', fontWeight: '600', textDecorationLine: 'line-through' },
   bubbleOff: { color: '#ffd0d3' },
   gear: {

@@ -48,6 +48,10 @@ const SWAP_RADIUS = 46;
  */
 const MAX_STRETCH = 1.26;
 
+/** How far the corner bubbles sit in from the court's edge: clear of the
+ *  boundary line, so they read as "on the floor" rather than "on the frame". */
+const CORNER_INSET = 20;
+
 type Props = {
   color: string;
   trailsOn: boolean;
@@ -492,7 +496,7 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
         const inGutter = gutter >= 110;
         const frame = inGutter
           ? { left: 0, width: gutter - 8, top: stageTop, height: stageH }
-          : { left: gutter + 8, width: stageW * 0.5, top: stageTop + 8, height: stageH - 16 };
+          : { left: gutter + CORNER_INSET, width: stageW * 0.45, top: stageTop + CORNER_INSET, height: stageH - CORNER_INSET * 2 };
         return (
           <View pointerEvents="box-none" style={[styles.corners, frame]}>
             {/* On the court the top-left node is already drawn under the
@@ -575,7 +579,7 @@ function EmptySlot({
 const styles = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   corners: { position: 'absolute', justifyContent: 'space-between', alignItems: 'flex-start' },
-  cornerBack: { position: 'absolute', left: 8, top: 8, maxWidth: '50%' },
+  cornerBack: { position: 'absolute', left: CORNER_INSET, top: CORNER_INSET, maxWidth: '45%' },
   slotTouch: {
     position: 'absolute',
     left: 0,
