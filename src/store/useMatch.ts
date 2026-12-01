@@ -2,7 +2,7 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { storage, matchKey } from './storage';
 import { BENCH_Y, type TeamSize } from '../lib/formations';
-import { COURT_W, COURT_H, bballDims, bballIsManDefense, bballManSlots } from '../lib/basketball';
+import { COURT_W, COURT_H, bballDims, bballIsManDefense, bballManFrom, bballRimFor } from '../lib/basketball';
 import { LAX_COORD_V } from '../lib/lacrosse';
 import { emptyRotation, normalizeRotation, pruneRotation } from '../lib/rotation';
 import {
@@ -32,30 +32,34 @@ import {
   type Sport,
 } from '../lib/types';
 
+/** Where the opponent's offense stands: their live markers when the shadow
+ *  is on, else their set's spots. (Their offense is never "man".) */
+const oppOffenseLive = (m: MatchState) =>
+  m.opponent.on && m.opponent.pos?.length
+    ? m.opponent.pos
+    : oppSlots(m.sport, m.size, m.courtMode, m.side, m.opponent.formationIdx, m.customSets);
+
+const ourManDefense = (m: MatchState) =>
+  m.sport === 'basketball' && m.side === 'defense' && bballIsManDefense(m.size, m.formationIdx);
+const oppManDefense = (m: MatchState, idx: number) =>
+  m.sport === 'basketball' && m.side === 'offense' && bballIsManDefense(m.size, idx);
+
 /** The slots of our current formation (offense or defense), for the mode.
- *  A man defense mirrors the opponent's offense set. */
+ *  Our man defense is derived from where the opponent's offense stands. */
 const slotsOf = (m: MatchState) => {
-  if (
-    m.sport === 'basketball' &&
-    m.side === 'defense' &&
-    bballIsManDefense(m.size, m.formationIdx)
-  ) {
-    return bballManSlots(m.size, m.opponent.formationIdx, m.courtMode, true);
-  }
+  if (ourManDefense(m)) return bballManFrom(oppOffenseLive(m), bballRimFor(m.courtMode, true));
   return ourSlots(m.sport, m.size, m.courtMode, m.side, m.formationIdx, m.customSets);
 };
 /** How many formations our side offers for this mode/size. */
 const formCount = (m: MatchState) =>
   ourFormations(m.sport, m.size, m.courtMode, m.side, m.customSets).length;
 /** Opponent slots (the opposite role) for the active layout. When we're on
- *  offense, the opponent's man defense mirrors our offense set. */
-const oppSlotsOf = (m: MatchState, idx: number) => {
-  if (
-    m.sport === 'basketball' &&
-    m.side === 'offense' &&
-    bballIsManDefense(m.size, idx)
-  ) {
-    return bballManSlots(m.size, m.formationIdx, m.courtMode, false);
+ *  offense, the opponent's man defense is derived from where our players
+ *  actually stand (pass `roster` for positions not yet committed). */
+const oppSlotsOf = (m: MatchState, idx: number, roster: Player[] = m.roster) => {
+  if (oppManDefense(m, idx)) {
+    const ours = roster.filter((p) => p.onField).map((p) => ({ x: p.x, y: p.y }));
+    return bballManFrom(ours, bballRimFor(m.courtMode, false));
   }
   return oppSlots(m.sport, m.size, m.courtMode, m.side, idx, m.customSets);
 };
@@ -142,6 +146,17 @@ const bumpOpponent = (
     return { x, y };
   });
 };
+
+/**
+ * Where the opponent markers go for formation `idx`. A man defense sits
+ * exactly where it was derived — a step off each of our players — so it must
+ * NOT be bumped away from them; zones and offenses get the usual nudge out
+ * from under our discs.
+ */
+const oppPosFor = (m: MatchState, idx: number, roster: Player[] = m.roster) =>
+  oppManDefense(m, idx) || ourManDefense(m)
+    ? oppSlotsOf(m, idx, roster) // our man defense is derived FROM them: no bump either
+    : bumpOpponent(m, oppSlotsOf(m, idx, roster), roster);
 
 const TICK_MS = 250;
 const SAVE_EVERY_S = 5;
@@ -791,6 +806,13 @@ export const useMatch = create<MatchStore>((set, get) => {
           opponent: { ...mm.opponent, pos: saved.opponents!.map((p) => ({ ...p })) },
         }));
       }
+      // A man defense always re-forms on wherever our players now stand,
+      // whatever a saved play remembered.
+      patch((mm) =>
+        oppManDefense(mm, mm.opponent.formationIdx)
+          ? { ...mm, opponent: { ...mm.opponent, pos: oppPosFor(mm, mm.opponent.formationIdx) } }
+          : mm
+      );
     },
 
     // ---------------- saved sets ----------------
@@ -862,6 +884,9 @@ export const useMatch = create<MatchStore>((set, get) => {
     resetPositions: () => {
       patch((m) => {
         const slots = slotsOf(m);
+        // A man defense has no fixed home: on Reset it re-forms on the
+        // opponent's current positions and those become the new homes.
+        if (ourManDefense(m)) return { ...m, roster: placeOnSlots(m.roster, slots) };
         const CLOSE = 24 * 24; // squared distance that counts as "same spot"
         const placed: { x: number; y: number }[] = [];
         const near = (x: number, y: number) =>
@@ -908,7 +933,7 @@ export const useMatch = create<MatchStore>((set, get) => {
           opponent: {
             ...m.opponent,
             formationIdx: oppIdx,
-            pos: m.opponent.pos ? bumpOpponent(next, oppSlotsOf(next, oppIdx), roster) : m.opponent.pos,
+            pos: m.opponent.pos ? oppPosFor(next, oppIdx, roster) : m.opponent.pos,
             holder: null,
           },
           arrows: [],
@@ -934,7 +959,7 @@ export const useMatch = create<MatchStore>((set, get) => {
           opponent: {
             ...m.opponent,
             formationIdx: oppIdx,
-            pos: m.opponent.pos ? bumpOpponent(next, oppSlotsOf(next, oppIdx), roster) : m.opponent.pos,
+            pos: m.opponent.pos ? oppPosFor(next, oppIdx, roster) : m.opponent.pos,
             holder: null,
           },
           arrows: [],
@@ -1247,7 +1272,7 @@ export const useMatch = create<MatchStore>((set, get) => {
         const on = !m.opponent.on;
         const pos =
           on && (!m.opponent.pos || m.opponent.pos.length !== m.size)
-            ? bumpOpponent(m, oppSlotsOf(m, m.opponent.formationIdx))
+            ? oppPosFor(m, m.opponent.formationIdx)
             : m.opponent.pos;
         return { ...m, opponent: { ...m.opponent, on, pos, holder: null } };
       });
@@ -1256,15 +1281,20 @@ export const useMatch = create<MatchStore>((set, get) => {
     setOpponentFormation: (idx) => {
       patch((m) => {
         const formationIdx = clamp(idx, 0, Math.max(0, oppCount(m) - 1));
-        return {
+        const next: MatchState = {
           ...m,
           opponent: {
             ...m.opponent,
             formationIdx,
-            pos: bumpOpponent(m, oppSlotsOf(m, formationIdx)),
+            pos: oppPosFor(m, formationIdx),
             holder: null,
           },
         };
+        // Our man defense follows their offense: re-derive and re-home.
+        if (ourManDefense(next) && next.opponent.on) {
+          next.roster = placeOnSlots(next.roster, slotsOf(next));
+        }
+        return next;
       });
     },
 
@@ -1290,13 +1320,18 @@ export const useMatch = create<MatchStore>((set, get) => {
     },
 
     resetOpponent: () => {
-      patch((m) => ({
-        ...m,
-        opponent: {
-          ...m.opponent,
-          pos: bumpOpponent(m, oppSlotsOf(m, m.opponent.formationIdx)),
-        },
-      }));
+      patch((m) => {
+        const next: MatchState = {
+          ...m,
+          opponent: { ...m.opponent, pos: oppPosFor(m, m.opponent.formationIdx) },
+        };
+        // Reset runs our positions first, then this; with a man defense our
+        // spots depend on theirs, so re-form (and re-home) on the reset offense.
+        if (ourManDefense(next) && next.opponent.on) {
+          next.roster = placeOnSlots(next.roster, slotsOf(next));
+        }
+        return next;
+      });
     },
   };
 });

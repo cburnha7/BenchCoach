@@ -157,31 +157,19 @@ const FULL_DEFENSE = derive(HALF_DEFENSE, toBottomEnd);
 export const bballIsManDefense = (size: number, idx: number): boolean =>
   HALF_DEFENSE[size]?.[idx]?.name === 'Man';
 
+/** The hoop an offense attacks: the one hoop in half court; in full court we
+ *  attack the top and the opponent attacks the bottom. */
+export const bballRimFor = (mode: CourtMode, offenseIsOpponent: boolean): Slot =>
+  mode === 'half' ? HALF_RIM : offenseIsOpponent ? BOTTOM_RIM : TOP_RIM;
+
 /**
- * Man-to-man defense derived from an offense set: each defender stands a step
- * on the hoop side of the player they're guarding, so Reset matches them up to
- * whatever offense is set. In full court the guarded offense is either ours
- * (we attack the top) or the opponent's (reflected, attacking the bottom), and
- * the defenders of 1 and 2 pick them up in the backcourt.
+ * Man-to-man defenders from where the offense actually stands: each one a
+ * step on the hoop side of the player they guard. Derived from live positions
+ * (not a table) so it works for dragged players and saved sets alike.
  */
-export function bballManSlots(
-  size: number,
-  offenseIdx: number,
-  mode: CourtMode = 'half',
-  offenseIsOpponent = false
-): Slot[] {
-  let off: Slot[];
-  let rim: Slot;
-  if (mode === 'half') {
-    off = HALF_OFFENSE[size]?.[offenseIdx]?.slots ?? [];
-    rim = HALF_RIM;
-  } else {
-    const ours = FULL_OFFENSE[size]?.[offenseIdx]?.slots ?? [];
-    off = offenseIsOpponent ? ours.map((s) => ({ x: s.x, y: COURT_H - s.y })) : ours;
-    rim = offenseIsOpponent ? BOTTOM_RIM : TOP_RIM;
-  }
+export function bballManFrom(offense: Slot[], rim: Slot): Slot[] {
   const SHIFT = 46; // ~4.5 ft toward the rim, onto the hoop side of the man
-  return off.map((s) => {
+  return offense.map((s) => {
     const dx = rim.x - s.x;
     const dy = rim.y - s.y;
     const d = Math.hypot(dx, dy) || 1;
