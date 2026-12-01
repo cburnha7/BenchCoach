@@ -203,30 +203,56 @@ export default function TeamScreen() {
       target = 0;
       title = 'All waves done · tap to start over from Wave 1';
     }
-    // The changes this tap makes: who comes off, who goes on. Positions on
-    // the floor are the coach's to arrange by hand.
+    // The changes this tap makes, as two columns: who comes OFF (call them
+    // off) and who goes ON (send them in), full names, one per line.
     const next = L[target];
-    const offs = [...onCourt].filter((id) => !next.includes(id)).map(first).filter(Boolean);
+    const name = (id: string) => byId.get(id)?.name ?? '';
+    const offs = [...onCourt].filter((id) => !next.includes(id)).map(name).filter(Boolean);
     const ons = next
       .filter((id) => !onCourt.has(id) && available(id))
-      .map(first)
+      .map(name)
       .filter(Boolean);
-    const parts: string[] = [];
-    if (offs.length) parts.push(`${offs.join(', ')} off`);
-    if (ons.length) parts.push(`${ons.join(', ')} on`);
-    const detail = parts.length ? parts.join(' · ') : 'already on the floor';
+    const nothing = !offs.length && !ons.length;
     return (
       <Pressable
         style={({ pressed }) => [styles.nextBar, done && styles.nextBarDone, pressed && styles.pressed]}
         onPress={() => applyRotationLineup(target)}
       >
-        <Text style={[styles.nextBarTitle, done && styles.nextBarTextDone]} numberOfLines={1}>
-          {title}
-        </Text>
-        {!done && (
-          <Text style={styles.nextBarText} numberOfLines={2}>
-            {detail}
+        <View style={styles.nextBarHead}>
+          <Text style={[styles.nextBarTitle, done && styles.nextBarTextDone]} numberOfLines={1}>
+            {title}
           </Text>
+          {!done && <Text style={styles.nextBarGo}>Tap to send ›</Text>}
+        </View>
+        {!done && nothing && <Text style={styles.nextBarNone}>Already on the floor</Text>}
+        {!done && !nothing && (
+          <View style={styles.nextBarCols}>
+            <View style={styles.nextBarCol}>
+              <Text style={[styles.nextBarCap, styles.nextBarCapOff]}>Off</Text>
+              {offs.length ? (
+                offs.map((n) => (
+                  <Text key={n} style={styles.nextBarName} numberOfLines={1}>
+                    {n}
+                  </Text>
+                ))
+              ) : (
+                <Text style={styles.nextBarNone}>—</Text>
+              )}
+            </View>
+            <View style={styles.nextBarDivider} />
+            <View style={styles.nextBarCol}>
+              <Text style={[styles.nextBarCap, styles.nextBarCapOn]}>On</Text>
+              {ons.length ? (
+                ons.map((n) => (
+                  <Text key={n} style={styles.nextBarName} numberOfLines={1}>
+                    {n}
+                  </Text>
+                ))
+              ) : (
+                <Text style={styles.nextBarNone}>—</Text>
+              )}
+            </View>
+          </View>
         )}
       </Pressable>
     );
@@ -730,28 +756,42 @@ const styles = StyleSheet.create({
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  /** Rotation "Next" bar above the court, shown while a plan has waves. */
+  /** Rotation "Next" card above the court, shown while a plan has waves:
+   *  a title line, then OFF and ON columns of full names. */
   nextBar: {
-    minHeight: BAR_BTN_H,
     borderRadius: radius.md,
-    backgroundColor: theme.live,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: theme.surface,
+    borderWidth: 1.5,
+    borderColor: theme.live,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    gap: 1,
+    paddingVertical: 8,
+    gap: 6,
   },
-  nextBarDone: { backgroundColor: theme.control, borderWidth: 1, borderColor: theme.controlBorder },
+  nextBarDone: { borderColor: theme.controlBorder, backgroundColor: theme.control },
+  nextBarHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   nextBarTitle: {
-    color: theme.onAccent,
+    color: theme.live,
     fontWeight: '800',
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
-    opacity: 0.9,
   },
-  nextBarText: { color: theme.onAccent, fontWeight: '800', fontSize: 14, textAlign: 'center' },
+  nextBarGo: { color: theme.textDim, fontWeight: '700', fontSize: 12 },
   nextBarTextDone: { color: theme.textDim, textTransform: 'none', fontSize: 14, letterSpacing: 0 },
+  nextBarCols: { flexDirection: 'row', alignItems: 'flex-start' },
+  nextBarCol: { flex: 1, gap: 2 },
+  nextBarDivider: { width: 1, alignSelf: 'stretch', backgroundColor: theme.border, marginHorizontal: 12 },
+  nextBarCap: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    marginBottom: 2,
+  },
+  nextBarCapOff: { color: theme.danger },
+  nextBarCapOn: { color: theme.live },
+  nextBarName: { color: theme.text, fontWeight: '800', fontSize: 16 },
+  nextBarNone: { color: theme.textDim, fontWeight: '600', fontSize: 14 },
   gear: {
     width: 54,
     height: CONTROL_H,
