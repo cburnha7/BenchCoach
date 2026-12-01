@@ -544,7 +544,7 @@ export default function TeamScreen() {
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
-                  {sym ? 'OPP' : 'Opponents'}
+                  {sym ? 'Show' : 'Show opponent'}
                 </Text>
               </Pressable>
               <FormationPicker
