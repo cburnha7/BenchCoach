@@ -15,8 +15,9 @@ type Props = {
   /** The formations to choose from (names shown in the list). Saved sets carry
    *  a kind and id; they're listed under "Base sets" / "Set plays" headers. */
   formations: { name: string; kind?: 'base' | 'play'; id?: string }[];
-  /** Hold a saved set to delete it. */
+  /** Hold a saved set: delete it, or save over it with the board as it is. */
   onDeleteSaved?: (id: string) => void;
+  onOverwriteSaved?: (id: string) => void;
   index: number;
   onSelect: (index: number) => void;
   /** Small prefix shown in the trigger (e.g. "OFF") to label the picker. */
@@ -49,6 +50,7 @@ export function FormationPicker({
   compact = false,
   title = 'Formation',
   onDeleteSaved,
+  onOverwriteSaved,
 }: Props) {
   const [open, setOpen] = useState(false);
   const current = formations[index];
@@ -59,14 +61,29 @@ export function FormationPicker({
     setOpen(false);
   };
 
-  const confirmDelete = (f: { name: string; id?: string }) => {
-    if (!f.id || !onDeleteSaved) return;
+  const holdMenu = (f: { name: string; id?: string }) => {
+    if (!f.id) return;
     const id = f.id;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert(`Delete "${f.name}"?`, 'This saved set will be removed from the list.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => onDeleteSaved(id) },
-    ]);
+    const buttons = [];
+    if (onOverwriteSaved) {
+      buttons.push({
+        text: 'Save over with where the five stand now',
+        onPress: () => {
+          setOpen(false);
+          onOverwriteSaved(id);
+        },
+      });
+    }
+    if (onDeleteSaved) {
+      buttons.push({
+        text: 'Delete',
+        style: 'destructive' as const,
+        onPress: () => onDeleteSaved(id),
+      });
+    }
+    buttons.push({ text: 'Cancel', style: 'cancel' as const });
+    Alert.alert(f.name, 'Saved set', buttons);
   };
 
   // Section headers only once there's a saved set; built-ins count as base.
@@ -128,7 +145,7 @@ export function FormationPicker({
                   <Pressable
                     style={[styles.row, on && styles.rowOn]}
                     onPress={() => choose(i)}
-                    onLongPress={item.id ? () => confirmDelete(item) : undefined}
+                    onLongPress={item.id ? () => holdMenu(item) : undefined}
                     delayLongPress={350}
                   >
                     <Text style={[styles.rowText, on && styles.rowTextOn]}>

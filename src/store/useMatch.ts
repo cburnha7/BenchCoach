@@ -158,6 +158,21 @@ const oppPosFor = (m: MatchState, idx: number, roster: Player[] = m.roster) =>
     ? oppSlotsOf(m, idx, roster) // our man defense is derived FROM them: no bump either
     : bumpOpponent(m, oppSlotsOf(m, idx, roster), roster);
 
+/** The five as they stand now, in position order, plus the opponent markers
+ *  for a set play — the payload of a saved set. */
+const captureSet = (m: MatchState, kind: CustomSetKind) => {
+  const ordered = inPositionOrder(m);
+  const labels = ourLabels(m.sport, m.size, m.courtMode, m.side, m.formationIdx, m.customSets);
+  return {
+    slots: ordered.map((p) => ({ x: p.x, y: p.y })),
+    labels: ordered.map((_, i) => labels[i] ?? String(i + 1)),
+    opponents:
+      kind === 'play' && m.opponent.on && m.opponent.pos
+        ? m.opponent.pos.map((p) => ({ ...p }))
+        : undefined,
+  };
+};
+
 const TICK_MS = 250;
 const SAVE_EVERY_S = 5;
 const MAX_DELTA_S = 2;
@@ -271,6 +286,8 @@ type MatchStore = {
   // Saved sets (basketball)
   /** Save where the five stand now as a named set for the current side/court. */
   saveCustomSet: (name: string, kind: CustomSetKind) => void;
+  /** Replace a saved set's positions with where the five stand now. */
+  overwriteCustomSet: (id: string) => void;
   deleteCustomSet: (id: string) => void;
 
   // Pre-planned rotation
@@ -819,25 +836,35 @@ export const useMatch = create<MatchStore>((set, get) => {
 
     saveCustomSet: (name, kind) => {
       patch((m) => {
-        const ordered = inPositionOrder(m);
-        const labels = ourLabels(m.sport, m.size, m.courtMode, m.side, m.formationIdx, m.customSets);
         const set: CustomSet = {
           id: makeId('set'),
           name,
           kind,
           side: m.side,
           courtMode: m.courtMode,
-          slots: ordered.map((p) => ({ x: p.x, y: p.y })),
-          labels: ordered.map((_, i) => labels[i] ?? String(i + 1)),
-          opponents:
-            kind === 'play' && m.opponent.on && m.opponent.pos
-              ? m.opponent.pos.map((p) => ({ ...p }))
-              : undefined,
+          ...captureSet(m, kind),
         };
         const next = { ...m, customSets: [...m.customSets, set] };
         // Select the new set: it's where the players already are.
         const list = ourFormations(next.sport, next.size, next.courtMode, next.side, next.customSets);
         const idx = list.findIndex((f) => f.id === set.id);
+        return { ...next, formationIdx: idx >= 0 ? idx : next.formationIdx };
+      });
+    },
+
+    overwriteCustomSet: (id) => {
+      patch((m) => {
+        const set = m.customSets.find((c) => c.id === id);
+        // Only from the side and court the set belongs to — otherwise we'd
+        // be writing, say, defensive spots into an offense set.
+        if (!set || set.side !== m.side || set.courtMode !== m.courtMode) return m;
+        const updated: CustomSet = { ...set, ...captureSet(m, set.kind) };
+        const next = {
+          ...m,
+          customSets: m.customSets.map((c) => (c.id === id ? updated : c)),
+        };
+        const list = ourFormations(next.sport, next.size, next.courtMode, next.side, next.customSets);
+        const idx = list.findIndex((f) => f.id === id);
         return { ...next, formationIdx: idx >= 0 ? idx : next.formationIdx };
       });
     },

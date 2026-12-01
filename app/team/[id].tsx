@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -59,6 +60,7 @@ export default function TeamScreen() {
   const toggleOpponent = useMatch((s) => s.toggleOpponent);
   const applyRotationLineup = useMatch((s) => s.applyRotationLineup);
   const saveCustomSet = useMatch((s) => s.saveCustomSet);
+  const overwriteCustomSet = useMatch((s) => s.overwriteCustomSet);
   const deleteCustomSet = useMatch((s) => s.deleteCustomSet);
   const runAllQueued = useMatch((s) => s.runAllQueued);
   const resetPositions = useMatch((s) => s.resetPositions);
@@ -125,6 +127,21 @@ export default function TeamScreen() {
   const courtMode = match?.courtMode ?? 'full';
   const side = match?.side ?? 'offense';
   const customSets = match?.customSets ?? [];
+  // Save over a saved set with the board as it is — only from the side and
+  // court it belongs to, or we'd write the wrong team's spots into it.
+  const overwriteSet = (id: string) => {
+    const set = customSets.find((c) => c.id === id);
+    if (!set) return;
+    if (set.side !== side || set.courtMode !== courtMode) {
+      Alert.alert(
+        `Can't save over "${set.name}" from here`,
+        `It's a ${set.side} · ${set.courtMode} court set. Switch to ${set.side} and ${set.courtMode} court, set up the five, then hold it again.`
+      );
+      return;
+    }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    overwriteCustomSet(id);
+  };
   const offenseList = ready
     ? ourFormations(team.sport, team.size, courtMode, 'offense', customSets)
     : [];
@@ -494,6 +511,7 @@ export default function TeamScreen() {
                 index={offenseIdx}
                 onSelect={setOffenseSet}
                 onDeleteSaved={deleteCustomSet}
+                onOverwriteSaved={overwriteSet}
                 title="Offense formation"
               />
               <FormationPicker
@@ -504,6 +522,7 @@ export default function TeamScreen() {
                 index={defenseIdx}
                 onSelect={setDefenseSet}
                 onDeleteSaved={deleteCustomSet}
+                onOverwriteSaved={overwriteSet}
                 title="Defense formation"
               />
               {/* Save where the five stand now as a named set. */}
