@@ -71,7 +71,7 @@ export function FormationPicker({
     const buttons = [];
     if (onOverwriteSaved) {
       buttons.push({
-        text: 'Save over with where the five stand now',
+        text: 'Save over',
         onPress: () => {
           setOpen(false);
           onOverwriteSaved(id);
@@ -86,7 +86,7 @@ export function FormationPicker({
       });
     }
     buttons.push({ text: 'Cancel', style: 'cancel' as const });
-    Alert.alert(f.name, 'Saved set', buttons);
+    Alert.alert(f.name, 'Save over replaces it with where the five stand now.', buttons);
   };
 
   // Section headers only once there's a saved set; built-ins count as base.
