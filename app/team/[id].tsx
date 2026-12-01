@@ -165,12 +165,13 @@ export default function TeamScreen() {
     else setOpponentFormation(i);
   };
 
-  // Basketball: the pre-planned rotation's bar above the court. One tap puts
-  // the next wave's lineup on the floor (instant subs). States:
+  // Basketball: the pre-planned rotation, shown as two translucent bubbles
+  // pinned to the court — Bench (top-left) and Coming off (bottom-left, tap
+  // to send the wave). States of the coming-off bubble:
   //   Start · Wave 1   — fresh plan and the floor doesn't match Wave 1 yet
-  //   Next · Wave k    — puts wave k on, swapping everyone who changes
+  //   Wave k of N      — tap puts wave k on, swapping everyone who changes
   //   All waves done   — tap to start over from Wave 1
-  const rotationBar = (() => {
+  const rotationBubbles = (() => {
     if (!ready || !isHoops) return null;
     const { rotation, rotationStep } = match;
     const L = rotation.lineups;
@@ -194,17 +195,14 @@ export default function TeamScreen() {
       title = `Start · Wave 1 of ${L.length}`;
     } else if (rotationStep + 1 < L.length) {
       target = rotationStep + 1;
-      title = `Next · Wave ${target + 1} of ${L.length}`;
+      title = `Wave ${target + 1} of ${L.length}`;
     } else if (L.length === 1) {
       return null; // one wave, already on the floor
     } else {
       done = true;
       target = 0;
-      title = 'All waves done · tap to start over from Wave 1';
+      title = 'All waves done';
     }
-    // Two lines: who's on the bench right now (inactive players struck
-    // through at the end), and who comes off in the next wave. Who goes on
-    // is whoever's on the bench, so it isn't repeated. Tap sends the wave.
     const next = L[target];
     const name = (id: string) => byId.get(id)?.name ?? '';
     const first = (id: string) => name(id).trim().split(/\s+/)[0] ?? '';
@@ -212,40 +210,39 @@ export default function TeamScreen() {
     const benchActive = benchAll.filter((p) => available(p.id)).map((p) => first(p.id));
     const benchOut = benchAll.filter((p) => !available(p.id)).map((p) => first(p.id));
     const offs = [...onCourt].filter((id) => !next.includes(id)).map(name).filter(Boolean);
-    return (
+
+    const bench = (
+      <View style={styles.bubble}>
+        <Text style={styles.bubbleCap}>Bench</Text>
+        <Text style={styles.bubbleNames}>
+          {benchActive.length ? benchActive.join(', ') : 'Nobody'}
+          {benchOut.length ? (
+            <Text style={styles.bubbleStruck}>{'  ' + benchOut.join(', ')}</Text>
+          ) : null}
+        </Text>
+      </View>
+    );
+    const off = (
       <Pressable
-        style={({ pressed }) => [styles.nextBar, done && styles.nextBarDone, pressed && styles.pressed]}
-        onPress={() => applyRotationLineup(target)}
+        style={({ pressed }) => [styles.bubble, styles.bubbleTap, pressed && styles.bubblePressed]}
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          applyRotationLineup(target);
+        }}
       >
+        <Text style={styles.bubbleCap}>
+          {done ? title : `Coming off · ${title}`}
+        </Text>
         {done ? (
-          <Text style={[styles.nextBarTitle, styles.nextBarTextDone]} numberOfLines={1}>
-            {title}
-          </Text>
+          <Text style={styles.bubbleNames}>Tap to start over from Wave 1</Text>
         ) : (
-          <>
-            <View style={styles.nextBarLine}>
-              <Text style={styles.nextBarCap}>Bench</Text>
-              <Text style={styles.nextBarNames} numberOfLines={2}>
-                {benchActive.length ? benchActive.join(', ') : 'Nobody'}
-                {benchOut.length ? (
-                  <Text style={styles.nextBarStruck}>{'  ' + benchOut.join(', ')}</Text>
-                ) : null}
-              </Text>
-            </View>
-            <View style={[styles.nextBarLine, styles.nextBarLineGap]}>
-              <View>
-                <Text style={styles.nextBarCap}>Coming off</Text>
-                <Text style={styles.nextBarWave}>{title}</Text>
-              </View>
-              <Text style={[styles.nextBarNames, styles.nextBarOff]} numberOfLines={3}>
-                {offs.length ? offs.join('\n') : 'Nobody'}
-              </Text>
-            </View>
-            <Text style={styles.nextBarGo}>Tap to send ›</Text>
-          </>
+          <Text style={[styles.bubbleNames, styles.bubbleOff]}>
+            {offs.length ? offs.join('\n') : 'Nobody · tap to send'}
+          </Text>
         )}
       </Pressable>
     );
+    return { bench, off };
   })();
 
   // Shared controls, reused between the tablet (one row) and phone layouts.
@@ -374,37 +371,12 @@ export default function TeamScreen() {
            gear). Subs run from the Send Em bar, shown only when some are queued. */
         ready ? (
           <View style={styles.hoopsTop}>
-            {/* One row of five flat buttons above the court. Opponents and
+            {/* One row of five flat buttons above the court: Opponents and
                 Trace light up (white) when on and go grey when off; the court
-                button shows the current choice and flips it when tapped. The
-                second row of five (Roster, Offense/Defense, the two pickers,
-                ＋) sits below the court. */}
+                button shows the current choice and flips it when tapped; then
+                Clear and Reset. The second row of five (Roster,
+                Offense/Defense, the two pickers, ＋) sits below the court. */}
             <View style={styles.hoopsRow}>
-              {/* Clear wipes the line work (passes, trails, drawings, shots)
-                  and leaves every player where they are; Reset also moves
-                  everyone home. */}
-              <Pressable
-                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  clearBoard();
-                }}
-              >
-                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  Clear
-                </Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  resetField();
-                }}
-              >
-                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  Reset
-                </Text>
-              </Pressable>
               <Pressable
                 style={({ pressed }) => [
                   styles.flatBtn,
@@ -457,9 +429,33 @@ export default function TeamScreen() {
                   {courtMode === 'half' ? 'Half court' : 'Full court'}
                 </Text>
               </Pressable>
+              {/* Clear wipes the line work (passes, trails, drawings, shots)
+                  and leaves every player where they are; Reset also moves
+                  everyone home. */}
+              <Pressable
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  clearBoard();
+                }}
+              >
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                  Clear
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  resetField();
+                }}
+              >
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                  Reset
+                </Text>
+              </Pressable>
             </View>
 
-            {rotationBar}
           </View>
         ) : null
       ) : wide ? (
@@ -500,6 +496,11 @@ export default function TeamScreen() {
         trailsOn={trailsOn}
         onPlayerAction={setActionFor}
         onEmptySlot={(x, y) => setBringOnSlot({ x, y })}
+        corners={
+          rotationBubbles
+            ? { topLeft: rotationBubbles.bench, bottomLeft: rotationBubbles.off }
+            : undefined
+        }
       />
 
       {isHoops ? (
@@ -746,54 +747,31 @@ const styles = StyleSheet.create({
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  /** Rotation card above the court, shown while a plan has waves: a Bench
-   *  line, a Coming off line, and a tap-to-send. */
-  nextBar: {
-    borderRadius: radius.md,
-    backgroundColor: theme.surface,
-    borderWidth: 1.5,
-    borderColor: theme.live,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  /** Rotation bubbles pinned to the court: mostly transparent so the floor
+   *  shows through; the coming-off one is a button. */
+  bubble: {
+    alignSelf: 'flex-start',
+    maxWidth: 240,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(8, 12, 22, 0.5)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
-  nextBarDone: { borderColor: theme.controlBorder, backgroundColor: theme.control, alignItems: 'center' },
-  nextBarTitle: {
-    color: theme.live,
-    fontWeight: '800',
-    fontSize: 12,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  nextBarTextDone: { color: theme.textDim, textTransform: 'none', fontSize: 14, letterSpacing: 0 },
-  nextBarLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  nextBarLineGap: {
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.border,
-  },
-  nextBarCap: {
-    width: 92,
-    color: theme.textDim,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-    textTransform: 'uppercase',
-    paddingTop: 3,
-  },
-  nextBarWave: {
-    width: 92,
-    color: theme.live,
+  bubbleTap: { borderColor: 'rgba(52, 181, 106, 0.8)' },
+  bubblePressed: { backgroundColor: 'rgba(52, 181, 106, 0.35)', transform: [{ scale: 0.97 }] },
+  bubbleCap: {
+    color: 'rgba(255, 255, 255, 0.85)',
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
-    marginTop: 1,
+    marginBottom: 2,
   },
-  nextBarNames: { flex: 1, color: theme.text, fontWeight: '800', fontSize: 16, lineHeight: 22 },
-  nextBarStruck: { color: theme.textDim, fontWeight: '600', textDecorationLine: 'line-through' },
-  nextBarOff: { color: theme.danger },
-  nextBarGo: { alignSelf: 'flex-end', color: theme.textDim, fontWeight: '700', fontSize: 12, marginTop: 4 },
+  bubbleNames: { color: '#ffffff', fontWeight: '800', fontSize: 14, lineHeight: 19 },
+  bubbleStruck: { color: 'rgba(255,255,255,0.6)', fontWeight: '600', textDecorationLine: 'line-through' },
+  bubbleOff: { color: '#ffd0d3' },
   gear: {
     width: 54,
     height: CONTROL_H,

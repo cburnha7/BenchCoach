@@ -54,9 +54,15 @@ type Props = {
   onPlayerAction: (id: string) => void;
   /** Tapping an open starter slot, in field coordinates. */
   onEmptySlot: (x: number, y: number) => void;
+  /**
+   * Nodes pinned to the court's top-left and bottom-left. When the stage
+   * leaves a wide enough gutter beside it (a tall full court on a tablet)
+   * they sit in the gutter; otherwise they sit on the court itself.
+   */
+  corners?: { topLeft?: React.ReactNode; bottomLeft?: React.ReactNode };
 };
 
-export function Field({ color, trailsOn, onPlayerAction, onEmptySlot }: Props) {
+export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners }: Props) {
   const match = useMatch((s) => s.match);
   const movePlayer = useMatch((s) => s.movePlayer);
   const moveOpponent = useMatch((s) => s.moveOpponent);
@@ -442,6 +448,24 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot }: Props) {
           })}
         </View>
       )}
+
+      {/* Corner overlays (rotation bench / coming-off bubbles). The stage is
+          centred in this box, so its offsets are known; a gutter of 110+ pt
+          beside a tall court takes them, else they go on the court. */}
+      {ready && corners && (corners.topLeft || corners.bottomLeft) && (() => {
+        const gutter = (box.width - stageW) / 2;
+        const stageTop = (box.height - stageH) / 2;
+        const inGutter = gutter >= 110;
+        const frame = inGutter
+          ? { left: 0, width: gutter - 8, top: stageTop, height: stageH }
+          : { left: gutter + 8, width: stageW * 0.5, top: stageTop + 8, height: stageH - 16 };
+        return (
+          <View pointerEvents="box-none" style={[styles.corners, frame]}>
+            <View pointerEvents="box-none">{corners.topLeft}</View>
+            <View pointerEvents="box-none">{corners.bottomLeft}</View>
+          </View>
+        );
+      })()}
     </View>
   );
 }
@@ -514,6 +538,7 @@ function EmptySlot({
 
 const styles = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  corners: { position: 'absolute', justifyContent: 'space-between', alignItems: 'flex-start' },
   slotTouch: {
     position: 'absolute',
     left: 0,
