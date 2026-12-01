@@ -44,8 +44,10 @@ type Props = {
   link?: { index: number; rimX: number; rimY: number } | null;
   /** Live positions of glued markers while a drag is in flight (UI thread). */
   oppLive?: SharedValue<Record<number, { x: number; y: number }>>;
-  /** Hold the disc still: glue / release their defender. */
+  /** Hold the disc still: glue their defender for as long as the finger stays down. */
   onHold?: (id: string) => void;
+  /** Finger lifted after a hold (with or without a drag): the glue releases. */
+  onRelease?: (id: string) => void;
   /** Committed on release for the glued marker, in field coordinates. */
   onLinkedMove?: (index: number, x: number, y: number) => void;
   /** Committed once, on release, in field coordinates. */
@@ -80,6 +82,7 @@ function PlayerDiscBase({
   link = null,
   oppLive,
   onHold,
+  onRelease,
   onLinkedMove,
   onMove,
   onDragEnd,
@@ -193,6 +196,8 @@ function PlayerDiscBase({
         const d = defenderFor(x.value, y.value);
         runOnJS(onLinkedMove)(linkIdx.value, d.x, d.y);
       }
+      // Letting go ends the glue (the hold and this drag were one touch).
+      if (linkIdx.value >= 0 && onRelease) runOnJS(onRelease)(player.id);
       runOnJS(onDragEnd)(
         player.id,
         { x: originX.value, y: originY.value },
@@ -226,6 +231,11 @@ function PlayerDiscBase({
     .enabled(!!onHold)
     .onStart(() => {
       runOnJS(hold)(player.id);
+    })
+    .onEnd(() => {
+      // Lifted without dragging: release. (A drag's own end also releases —
+      // the pan runs alongside this and ends after the long press does.)
+      if (onRelease) runOnJS(onRelease)(player.id);
     });
 
   const gesture = Gesture.Simultaneous(

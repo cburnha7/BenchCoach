@@ -295,9 +295,11 @@ type MatchStore = {
 
   /**
    * Hold a player: glue the nearest opponent marker on the hoop side of them
-   * (their defender) to them, or release it if one is glued. Offense only.
+   * (their defender) to them for as long as the finger stays down. Offense only.
    */
-  toggleManLink: (playerId: string) => void;
+  linkMan: (playerId: string) => void;
+  /** Finger lifted: the glue releases. */
+  releaseMan: (playerId: string) => void;
 
   // Pre-planned rotation
   setRotation: (plan: RotationPlan) => void;
@@ -399,7 +401,8 @@ export const useMatch = create<MatchStore>((set, get) => {
       }));
       // Ball possession is a per-session tactics state, not persisted.
       match.opponent = { ...match.opponent, holder: null };
-      match.manLinks = match.manLinks ?? {};
+      // Glue lasts only while a finger is down: never carried across a load.
+      match.manLinks = {};
       match.linkFlash = null;
       match.roster.forEach((p) => {
         if (match.minutes[p.id] == null) match.minutes[p.id] = 0;
@@ -883,14 +886,19 @@ export const useMatch = create<MatchStore>((set, get) => {
       });
     },
 
-    toggleManLink: (playerId) => {
+    releaseMan: (playerId) => {
+      patch((m) => {
+        if (m.manLinks?.[playerId] == null) return m;
+        const links = { ...m.manLinks };
+        delete links[playerId];
+        return { ...m, manLinks: links, linkFlash: null };
+      }, false);
+    },
+
+    linkMan: (playerId) => {
       patch((m) => {
         if (m.sport !== 'basketball' || m.side !== 'offense') return m;
         const links = { ...m.manLinks };
-        if (links[playerId] != null) {
-          delete links[playerId];
-          return { ...m, manLinks: links, linkFlash: null };
-        }
         const me = m.roster.find((p) => p.id === playerId);
         const markers = m.opponent.on ? m.opponent.pos ?? [] : [];
         if (!me || !markers.length) return m;
@@ -925,7 +933,7 @@ export const useMatch = create<MatchStore>((set, get) => {
           manLinks: links,
           linkFlash: { index: best, n: (m.linkFlash?.n ?? 0) + 1 },
         };
-      });
+      }, false);
     },
 
     deleteCustomSet: (id) => {

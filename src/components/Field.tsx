@@ -75,7 +75,8 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
   const match = useMatch((s) => s.match);
   const movePlayer = useMatch((s) => s.movePlayer);
   const moveOpponent = useMatch((s) => s.moveOpponent);
-  const toggleManLink = useMatch((s) => s.toggleManLink);
+  const linkMan = useMatch((s) => s.linkMan);
+  const releaseMan = useMatch((s) => s.releaseMan);
   // Live positions of glued defenders while a player drag is in flight —
   // written on the UI thread by the disc, read by the marker's style.
   const oppLive = useSharedValue<Record<number, { x: number; y: number }>>({});
@@ -426,7 +427,8 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
                   : null
               }
               oppLive={oppLive}
-              onHold={isHoops && match.side === 'offense' ? toggleManLink : undefined}
+              onHold={isHoops && match.side === 'offense' ? linkMan : undefined}
+              onRelease={isHoops ? releaseMan : undefined}
               onLinkedMove={moveOpponent}
               color={color}
               scaleX={scaleX}
