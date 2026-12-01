@@ -176,7 +176,6 @@ export default function TeamScreen() {
     const L = rotation.lineups;
     if (L.length === 0 || (L.length === 1 && L[0].length === 0)) return null;
     const byId = new Map(match.roster.map((p) => [p.id, p]));
-    const first = (id: string) => byId.get(id)?.name.trim().split(/\s+/)[0] ?? '';
     const available = (id: string) =>
       byId.has(id) &&
       !match.scratched.includes(id) &&
@@ -203,56 +202,47 @@ export default function TeamScreen() {
       target = 0;
       title = 'All waves done · tap to start over from Wave 1';
     }
-    // The changes this tap makes, as two columns: who comes OFF (call them
-    // off) and who goes ON (send them in), full names, one per line.
+    // Two lines: who's on the bench right now (inactive players struck
+    // through at the end), and who comes off in the next wave. Who goes on
+    // is whoever's on the bench, so it isn't repeated. Tap sends the wave.
     const next = L[target];
     const name = (id: string) => byId.get(id)?.name ?? '';
+    const first = (id: string) => name(id).trim().split(/\s+/)[0] ?? '';
+    const benchAll = match.roster.filter((p) => !p.onField);
+    const benchActive = benchAll.filter((p) => available(p.id)).map((p) => first(p.id));
+    const benchOut = benchAll.filter((p) => !available(p.id)).map((p) => first(p.id));
     const offs = [...onCourt].filter((id) => !next.includes(id)).map(name).filter(Boolean);
-    const ons = next
-      .filter((id) => !onCourt.has(id) && available(id))
-      .map(name)
-      .filter(Boolean);
-    const nothing = !offs.length && !ons.length;
     return (
       <Pressable
         style={({ pressed }) => [styles.nextBar, done && styles.nextBarDone, pressed && styles.pressed]}
         onPress={() => applyRotationLineup(target)}
       >
-        <View style={styles.nextBarHead}>
-          <Text style={[styles.nextBarTitle, done && styles.nextBarTextDone]} numberOfLines={1}>
+        {done ? (
+          <Text style={[styles.nextBarTitle, styles.nextBarTextDone]} numberOfLines={1}>
             {title}
           </Text>
-          {!done && <Text style={styles.nextBarGo}>Tap to send ›</Text>}
-        </View>
-        {!done && nothing && <Text style={styles.nextBarNone}>Already on the floor</Text>}
-        {!done && !nothing && (
-          <View style={styles.nextBarCols}>
-            <View style={styles.nextBarCol}>
-              <Text style={[styles.nextBarCap, styles.nextBarCapOff]}>Off</Text>
-              {offs.length ? (
-                offs.map((n) => (
-                  <Text key={n} style={styles.nextBarName} numberOfLines={1}>
-                    {n}
-                  </Text>
-                ))
-              ) : (
-                <Text style={styles.nextBarNone}>—</Text>
-              )}
+        ) : (
+          <>
+            <View style={styles.nextBarLine}>
+              <Text style={styles.nextBarCap}>Bench</Text>
+              <Text style={styles.nextBarNames} numberOfLines={2}>
+                {benchActive.length ? benchActive.join(', ') : 'Nobody'}
+                {benchOut.length ? (
+                  <Text style={styles.nextBarStruck}>{'  ' + benchOut.join(', ')}</Text>
+                ) : null}
+              </Text>
             </View>
-            <View style={styles.nextBarDivider} />
-            <View style={styles.nextBarCol}>
-              <Text style={[styles.nextBarCap, styles.nextBarCapOn]}>On</Text>
-              {ons.length ? (
-                ons.map((n) => (
-                  <Text key={n} style={styles.nextBarName} numberOfLines={1}>
-                    {n}
-                  </Text>
-                ))
-              ) : (
-                <Text style={styles.nextBarNone}>—</Text>
-              )}
+            <View style={[styles.nextBarLine, styles.nextBarLineGap]}>
+              <View>
+                <Text style={styles.nextBarCap}>Coming off</Text>
+                <Text style={styles.nextBarWave}>{title}</Text>
+              </View>
+              <Text style={[styles.nextBarNames, styles.nextBarOff]} numberOfLines={3}>
+                {offs.length ? offs.join('\n') : 'Nobody'}
+              </Text>
             </View>
-          </View>
+            <Text style={styles.nextBarGo}>Tap to send ›</Text>
+          </>
         )}
       </Pressable>
     );
@@ -756,8 +746,8 @@ const styles = StyleSheet.create({
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  /** Rotation "Next" card above the court, shown while a plan has waves:
-   *  a title line, then OFF and ON columns of full names. */
+  /** Rotation card above the court, shown while a plan has waves: a Bench
+   *  line, a Coming off line, and a tap-to-send. */
   nextBar: {
     borderRadius: radius.md,
     backgroundColor: theme.surface,
@@ -765,10 +755,8 @@ const styles = StyleSheet.create({
     borderColor: theme.live,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    gap: 6,
   },
-  nextBarDone: { borderColor: theme.controlBorder, backgroundColor: theme.control },
-  nextBarHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  nextBarDone: { borderColor: theme.controlBorder, backgroundColor: theme.control, alignItems: 'center' },
   nextBarTitle: {
     color: theme.live,
     fontWeight: '800',
@@ -776,22 +764,36 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
-  nextBarGo: { color: theme.textDim, fontWeight: '700', fontSize: 12 },
   nextBarTextDone: { color: theme.textDim, textTransform: 'none', fontSize: 14, letterSpacing: 0 },
-  nextBarCols: { flexDirection: 'row', alignItems: 'flex-start' },
-  nextBarCol: { flex: 1, gap: 2 },
-  nextBarDivider: { width: 1, alignSelf: 'stretch', backgroundColor: theme.border, marginHorizontal: 12 },
+  nextBarLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  nextBarLineGap: {
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.border,
+  },
   nextBarCap: {
+    width: 92,
+    color: theme.textDim,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.7,
     textTransform: 'uppercase',
-    marginBottom: 2,
+    paddingTop: 3,
   },
-  nextBarCapOff: { color: theme.danger },
-  nextBarCapOn: { color: theme.live },
-  nextBarName: { color: theme.text, fontWeight: '800', fontSize: 16 },
-  nextBarNone: { color: theme.textDim, fontWeight: '600', fontSize: 14 },
+  nextBarWave: {
+    width: 92,
+    color: theme.live,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    marginTop: 1,
+  },
+  nextBarNames: { flex: 1, color: theme.text, fontWeight: '800', fontSize: 16, lineHeight: 22 },
+  nextBarStruck: { color: theme.textDim, fontWeight: '600', textDecorationLine: 'line-through' },
+  nextBarOff: { color: theme.danger },
+  nextBarGo: { alignSelf: 'flex-end', color: theme.textDim, fontWeight: '700', fontSize: 12, marginTop: 4 },
   gear: {
     width: 54,
     height: CONTROL_H,
