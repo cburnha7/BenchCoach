@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  type SharedValue,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -39,6 +40,14 @@ type Props = {
   hasBall: boolean;
   /** Board lock: no dragging (taps still work). */
   locked?: boolean;
+  /** The opponent marker glued to this player, and the hoop they attack. */
+  link?: { index: number; rimX: number; rimY: number } | null;
+  /** Live positions of glued markers while a drag is in flight (UI thread). */
+  oppLive?: SharedValue<Record<number, { x: number; y: number }>>;
+  /** Hold the disc still: glue / release their defender. */
+  onHold?: (id: string) => void;
+  /** Committed on release for the glued marker, in field coordinates. */
+  onLinkedMove?: (index: number, x: number, y: number) => void;
   /** Committed once, on release, in field coordinates. */
   onMove: (id: string, x: number, y: number) => void;
   /** Called on release with the drag's start, end, and sampled path. */
@@ -68,6 +77,10 @@ function PlayerDiscBase({
   fouledOut,
   hasBall,
   locked = false,
+  link = null,
+  oppLive,
+  onHold,
+  onLinkedMove,
   onMove,
   onDragEnd,
   onDoubleTap,
@@ -82,6 +95,17 @@ function PlayerDiscBase({
   const originY = useSharedValue(player.y);
   // Sampled drag path (flattened x,y,x,y…) for a curved trail.
   const pts = useSharedValue<number[]>([]);
+  // The glued defender (index, -1 for none) and the hoop, mirrored into shared
+  // values so the drag worklets always read the current link, even one set by
+  // a hold at the start of this very drag.
+  const linkIdx = useSharedValue(link ? link.index : -1);
+  const rimX = useSharedValue(link?.rimX ?? 0);
+  const rimY = useSharedValue(link?.rimY ?? 0);
+  useEffect(() => {
+    linkIdx.value = link ? link.index : -1;
+    rimX.value = link?.rimX ?? 0;
+    rimY.value = link?.rimY ?? 0;
+  }, [link, linkIdx, rimX, rimY]);
 
   // Snap to the stored position instantly. A spring here overshot on Reset —
   // players slingshot past their slots before settling — which read as a bug.
@@ -104,6 +128,22 @@ function PlayerDiscBase({
   const ball = (pid: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onDoubleTap(pid);
+  };
+
+  const hold = (pid: string) => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    onHold?.(pid);
+  };
+
+  /** Where the glued defender stands for a man at (mx, my): a step on the
+   *  hoop side. Same rule as the store's man defense, as a worklet. */
+  const defenderFor = (mx: number, my: number) => {
+    'worklet';
+    const dx = rimX.value - mx;
+    const dy = rimY.value - my;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const step = Math.min(46, d * 0.5);
+    return { x: mx + (dx / d) * step, y: my + (dy / d) * step };
   };
 
   /*
@@ -136,6 +176,10 @@ function PlayerDiscBase({
       if (dx * dx + dy * dy >= SAMPLE_DIST * SAMPLE_DIST) {
         pts.value = [...arr, x.value, y.value];
       }
+      // A glued defender rides along, re-formed on the hoop side each frame.
+      if (linkIdx.value >= 0 && oppLive) {
+        oppLive.value = { ...oppLive.value, [linkIdx.value]: defenderFor(x.value, y.value) };
+      }
     })
     .onEnd(() => {
       pressed.value = withTiming(0, { duration: 160 });
@@ -145,6 +189,10 @@ function PlayerDiscBase({
         pairs.push({ x: flat[i], y: flat[i + 1] });
       }
       runOnJS(onMove)(player.id, x.value, y.value);
+      if (linkIdx.value >= 0 && onLinkedMove) {
+        const d = defenderFor(x.value, y.value);
+        runOnJS(onLinkedMove)(linkIdx.value, d.x, d.y);
+      }
       runOnJS(onDragEnd)(
         player.id,
         { x: originX.value, y: originY.value },
@@ -170,9 +218,19 @@ function PlayerDiscBase({
       if (success) runOnJS(onTap)(player.id);
     });
 
-  const gesture = Gesture.Race(
-    pan,
-    Gesture.Exclusive(doubleTap, singleTap)
+  // Hold still for a beat: glue / release the defender. Runs alongside the
+  // drag so the same touch can hold, then drag the pair away together.
+  const longPress = Gesture.LongPress()
+    .minDuration(800) // well past a tap's 500ms, so the two never collide
+    .maxDistance(12)
+    .enabled(!!onHold)
+    .onStart(() => {
+      runOnJS(hold)(player.id);
+    });
+
+  const gesture = Gesture.Simultaneous(
+    Gesture.Race(pan, Gesture.Exclusive(doubleTap, singleTap)),
+    longPress
   );
 
   // Touch target is bigger than the disc: a transparent padded box carries the

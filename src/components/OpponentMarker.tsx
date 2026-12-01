@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import Animated, {
+  withSequence,
+  type SharedValue,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -27,6 +29,12 @@ type Props = {
   hasBall: boolean;
   /** Board lock: no dragging (taps still work). */
   locked?: boolean;
+  /** Live positions of glued markers while a player drag is in flight. */
+  live?: SharedValue<Record<number, { x: number; y: number }>>;
+  /** Glued to one of our players (shows a steady ring). */
+  linked?: boolean;
+  /** Bump to flash the marker (just got glued). */
+  flash?: number;
   onMove: (index: number, x: number, y: number) => void;
   onDoubleTap: (index: number) => void;
   onDragEnd: (
@@ -51,6 +59,9 @@ function OpponentMarkerBase({
   markerScale,
   hasBall,
   locked = false,
+  live,
+  linked = false,
+  flash = 0,
   onMove,
   onDoubleTap,
   onDragEnd,
@@ -66,7 +77,21 @@ function OpponentMarkerBase({
   useEffect(() => {
     x.value = px;
     y.value = py;
-  }, [px, py, x, y]);
+    // The committed position has arrived: drop the live override, if any.
+    if (live && live.value[index]) {
+      const rest = { ...live.value };
+      delete rest[index];
+      live.value = rest;
+    }
+  }, [px, py, x, y, live, index]);
+
+  // A quick ring pulse when this marker gets glued to a player.
+  const flashV = useSharedValue(0);
+  useEffect(() => {
+    if (!flash) return;
+    flashV.value = 0;
+    flashV.value = withSequence(withTiming(1, { duration: 140 }), withTiming(0, { duration: 420 }));
+  }, [flash, flashV]);
 
   useEffect(() => {
     ring.value = hasBall
@@ -132,13 +157,24 @@ function OpponentMarkerBase({
 
   const gesture = Gesture.Race(pan, doubleTap);
 
-  const style = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: x.value * scaleX - touchR },
-      { translateY: y.value * scaleY - touchR },
-      { scale: 1 + pressed.value * 0.12 },
-    ],
-    zIndex: pressed.value > 0 ? 20 : 5,
+  const style = useAnimatedStyle(() => {
+    // While glued to a player being dragged, follow the live position.
+    const o = live ? live.value[index] : undefined;
+    const lx = o ? o.x : x.value;
+    const ly = o ? o.y : y.value;
+    return {
+      transform: [
+        { translateX: lx * scaleX - touchR },
+        { translateY: ly * scaleY - touchR },
+        { scale: 1 + pressed.value * 0.12 },
+      ],
+      zIndex: pressed.value > 0 ? 20 : 5,
+    };
+  });
+
+  const flashStyle = useAnimatedStyle(() => ({
+    opacity: flashV.value,
+    transform: [{ scale: 1 + flashV.value * 0.7 }],
   }));
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -167,10 +203,28 @@ function OpponentMarkerBase({
               ringStyle,
             ]}
           />
+          {/* Glue flash: a green ring that pops out and fades. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.halo,
+              {
+                width: haloSize,
+                height: haloSize,
+                left: (circleSize - haloSize) / 2,
+                top: (circleSize - haloSize) / 2,
+                borderRadius: haloSize / 2,
+                borderWidth: Math.max(3, 4 * markerScale),
+                borderColor: theme.live,
+              },
+              flashStyle,
+            ]}
+          />
           <View
             style={[
               styles.circle,
               { borderRadius: circleSize / 2 },
+              linked && { borderColor: theme.live, borderWidth: Math.max(2, 2.5 * markerScale) },
             ]}
           >
             <Text

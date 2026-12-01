@@ -90,8 +90,6 @@ export default function TeamScreen() {
   const [gameOpen, setGameOpen] = useState(false);
   const [trailsOn, setTrailsOn] = useState(false);
   const [saveSetOpen, setSaveSetOpen] = useState(false);
-  // Board lock: nobody drags during a game; taps (subs, ball) still work.
-  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     void hydrate();
@@ -371,8 +369,9 @@ export default function TeamScreen() {
         ready ? (
           <View style={styles.hoopsTop}>
             {/* Top row: Roster (team-coloured, set apart), Trace, Half/Full
-                court, Clear, Reset, Lock. Trace and Lock light up (white) when
-                on; the court button flips its word. Phones get symbols. */}
+                court, Clear, Reset. Trace lights up (white) when on; the court
+                button flips its word. Phones get symbols. (Holding a player
+                on the court glues their defender to them — see PlayerDisc.) */}
             <View style={styles.hoopsRow}>
               <Pressable
                 style={({ pressed }) => [
@@ -446,25 +445,6 @@ export default function TeamScreen() {
                   {sym ? '↺' : 'Reset'}
                 </Text>
               </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.flatBtn,
-                  locked && styles.flatBtnOn,
-                  pressed && (locked ? styles.flatPressedOn : styles.flatPressed),
-                ]}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setLocked((on) => !on);
-                }}
-              >
-                <Text
-                  style={[styles.flatText, locked ? styles.flatTextOn : styles.flatTextOff]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  {sym ? (locked ? '🔒' : '🔓') : locked ? 'Locked' : 'Lock'}
-                </Text>
-              </Pressable>
             </View>
           </View>
         ) : null
@@ -506,7 +486,6 @@ export default function TeamScreen() {
         trailsOn={trailsOn}
         onPlayerAction={setActionFor}
         onEmptySlot={(x, y) => setBringOnSlot({ x, y })}
-        locked={locked}
         corners={
           rotationBubbles
             ? { topLeft: rotationBubbles.bench, bottomLeft: rotationBubbles.off }

@@ -184,6 +184,13 @@ export type MatchState = {
   rotationStep: number;
   /** Sets saved from the board; they join the formation dropdowns. */
   customSets: CustomSet[];
+  /**
+   * Basketball: player id → opponent marker index "glued" to them (hold a
+   * player to set it). Dragging the player carries that defender along.
+   */
+  manLinks: Record<string, number>;
+  /** A just-linked marker to flash (not persisted): index + a bump counter. */
+  linkFlash?: { index: number; n: number } | null;
   formationIdx: number;
   /** Basketball only: whole court (transition), or a single-hoop half court. */
   courtMode: 'full' | 'half';

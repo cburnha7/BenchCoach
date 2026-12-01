@@ -25,7 +25,7 @@ import {
   hoopsFor,
   sportConfig,
 } from '../lib/sports';
-import { COURT_W, COURT_H } from '../lib/basketball';
+import { COURT_W, COURT_H, bballRimFor } from '../lib/basketball';
 import { useMatch } from '../store/useMatch';
 import { firstName, FOUL_OUT, isFouledOutLax } from '../lib/types';
 import { radius, rgba } from '../lib/theme';
@@ -71,6 +71,10 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
   const match = useMatch((s) => s.match);
   const movePlayer = useMatch((s) => s.movePlayer);
   const moveOpponent = useMatch((s) => s.moveOpponent);
+  const toggleManLink = useMatch((s) => s.toggleManLink);
+  // Live positions of glued defenders while a player drag is in flight —
+  // written on the UI thread by the disc, read by the marker's style.
+  const oppLive = useSharedValue<Record<number, { x: number; y: number }>>({});
   const tapForBall = useMatch((s) => s.tapForBall);
   const tapOpponentBall = useMatch((s) => s.tapOpponentBall);
   const addGhost = useMatch((s) => s.addGhost);
@@ -220,6 +224,10 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
   swapR2Ref.current = (SWAP_RADIUS * discShrink) ** 2;
 
   const queuedIds = new Set(match.queue.flatMap((q) => [q.out, q.in]));
+  // Glued defenders: which markers are linked to a player, and the hoop our
+  // offense attacks (the side a defender stands on).
+  const linkedMarkers = new Set(Object.values(match.manLinks ?? {}));
+  const rim = isHoops ? bballRimFor(match.courtMode, false) : { x: 0, y: 0 };
 
   // Empty starter slots: claim the nearest formation slot for each on-field
   // player, then mark whatever is left as an open spot. Robust to dragging —
@@ -393,6 +401,9 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
                 markerScale={discScale}
                 hasBall={match.opponent.holder === i}
                 locked={locked}
+                live={oppLive}
+                linked={linkedMarkers.has(i)}
+                flash={match.linkFlash?.index === i ? match.linkFlash.n : 0}
                 onMove={moveOpponent}
                 onDoubleTap={tapOpponentBall}
                 onDragEnd={handleOppDragEnd}
@@ -405,6 +416,14 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
               key={p.id}
               player={p}
               locked={locked}
+              link={
+                isHoops && match.side === 'offense' && match.manLinks?.[p.id] != null
+                  ? { index: match.manLinks[p.id], rimX: rim.x, rimY: rim.y }
+                  : null
+              }
+              oppLive={oppLive}
+              onHold={isHoops && match.side === 'offense' ? toggleManLink : undefined}
+              onLinkedMove={moveOpponent}
               color={color}
               scaleX={scaleX}
               scaleY={scaleY}

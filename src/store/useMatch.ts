@@ -195,6 +195,8 @@ function emptyMatch(teamId: string, size: TeamSize, sport: Sport): MatchState {
     rotation: emptyRotation(),
     rotationStep: 0,
     customSets: [],
+    manLinks: {},
+    linkFlash: null,
     formationIdx: 0,
     courtMode: 'full',
     side: 'offense',
@@ -290,6 +292,12 @@ type MatchStore = {
   /** Replace a saved set's positions with where the five stand now. */
   overwriteCustomSet: (id: string) => void;
   deleteCustomSet: (id: string) => void;
+
+  /**
+   * Hold a player: glue the nearest opponent marker on the hoop side of them
+   * (their defender) to them, or release it if one is glued. Offense only.
+   */
+  toggleManLink: (playerId: string) => void;
 
   // Pre-planned rotation
   setRotation: (plan: RotationPlan) => void;
@@ -391,6 +399,8 @@ export const useMatch = create<MatchStore>((set, get) => {
       }));
       // Ball possession is a per-session tactics state, not persisted.
       match.opponent = { ...match.opponent, holder: null };
+      match.manLinks = match.manLinks ?? {};
+      match.linkFlash = null;
       match.roster.forEach((p) => {
         if (match.minutes[p.id] == null) match.minutes[p.id] = 0;
       });
@@ -573,6 +583,9 @@ export const useMatch = create<MatchStore>((set, get) => {
           rotation: pruneRotation(
             m.rotation,
             new Set(m.roster.filter((p) => p.id !== id).map((p) => p.id))
+          ),
+          manLinks: Object.fromEntries(
+            Object.entries(m.manLinks ?? {}).filter(([pid]) => pid !== id)
           ),
         };
       });
@@ -867,6 +880,51 @@ export const useMatch = create<MatchStore>((set, get) => {
         const list = ourFormations(next.sport, next.size, next.courtMode, next.side, next.customSets);
         const idx = list.findIndex((f) => f.id === id);
         return { ...next, formationIdx: idx >= 0 ? idx : next.formationIdx };
+      });
+    },
+
+    toggleManLink: (playerId) => {
+      patch((m) => {
+        if (m.sport !== 'basketball' || m.side !== 'offense') return m;
+        const links = { ...m.manLinks };
+        if (links[playerId] != null) {
+          delete links[playerId];
+          return { ...m, manLinks: links, linkFlash: null };
+        }
+        const me = m.roster.find((p) => p.id === playerId);
+        const markers = m.opponent.on ? m.opponent.pos ?? [] : [];
+        if (!me || !markers.length) return m;
+        // Nearest marker, strongly preferring one between the player and the
+        // hoop (the man guarding them), so a stray zone defender behind them
+        // isn't picked over the one in their face.
+        const rim = bballRimFor(m.courtMode, false);
+        const hx = rim.x - me.x;
+        const hy = rim.y - me.y;
+        const hd = Math.hypot(hx, hy) || 1;
+        let best = -1;
+        let bestScore = Infinity;
+        markers.forEach((o, j) => {
+          const vx = o.x - me.x;
+          const vy = o.y - me.y;
+          const d = Math.hypot(vx, vy) || 1;
+          const cos = (vx * hx + vy * hy) / (d * hd);
+          const score = d * (cos > 0.3 ? 1 : 2.5);
+          if (score < bestScore) {
+            bestScore = score;
+            best = j;
+          }
+        });
+        if (best < 0) return m;
+        // One defender per player: steal it from anyone else holding it.
+        Object.keys(links).forEach((pid) => {
+          if (links[pid] === best) delete links[pid];
+        });
+        links[playerId] = best;
+        return {
+          ...m,
+          manLinks: links,
+          linkFlash: { index: best, n: (m.linkFlash?.n ?? 0) + 1 },
+        };
       });
     },
 
