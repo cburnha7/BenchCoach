@@ -188,25 +188,19 @@ export default function TeamScreen() {
     const next = L[target];
     const name = (id: string) => byId.get(id)?.name ?? '';
     const first = (id: string) => name(id).trim().split(/\s+/)[0] ?? '';
-    const benchAll = match.roster.filter((p) => !p.onField);
-    const benchActive = benchAll.filter((p) => available(p.id)).map((p) => first(p.id));
-    const benchOut = benchAll.filter((p) => !available(p.id)).map((p) => first(p.id));
+    // Only players who can actually go in; scratched / fouled-out are left off.
+    const benchActive = match.roster
+      .filter((p) => !p.onField && available(p.id))
+      .map((p) => first(p.id));
     const offs = [...onCourt].filter((id) => !next.includes(id)).map(name).filter(Boolean);
 
-    // One name per row; inactive players last, struck through.
+    // One name per row.
     const bench = (
       <View style={styles.bubble}>
         <Text style={styles.bubbleCap}>Bench</Text>
-        {benchActive.length === 0 && benchOut.length === 0 && (
-          <Text style={styles.bubbleNames}>Nobody</Text>
-        )}
+        {benchActive.length === 0 && <Text style={styles.bubbleNames}>Nobody</Text>}
         {benchActive.map((n) => (
           <Text key={n} style={styles.bubbleNames} numberOfLines={1}>
-            {n}
-          </Text>
-        ))}
-        {benchOut.map((n) => (
-          <Text key={`x-${n}`} style={[styles.bubbleNames, styles.bubbleStruck]} numberOfLines={1}>
             {n}
           </Text>
         ))}
@@ -778,7 +772,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   bubbleNames: { color: '#ffffff', fontWeight: '800', fontSize: 16, lineHeight: 21 },
-  bubbleStruck: { color: 'rgba(255,255,255,0.6)', fontWeight: '600', textDecorationLine: 'line-through' },
   bubbleOff: { color: '#ffd0d3' },
   gear: {
     width: 54,
