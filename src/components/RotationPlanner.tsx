@@ -20,7 +20,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useMatch } from '../store/useMatch';
-import { lineupCounts, streakAt, waveDiff } from '../lib/rotation';
+import { lineupCounts, streakAt } from '../lib/rotation';
 import { badgeLabel, FOUL_OUT, isFouledOutLax, type Player } from '../lib/types';
 import { theme, radius, mix } from '../lib/theme';
 
@@ -29,9 +29,6 @@ type Props = { color: string };
 /** Court rows have a fixed height so a lifted tile can be swapped by stride. */
 const ROW_H = 58;
 const ROW_GAP = 8;
-
-/** First name only, for the off/on summary line. */
-const shortName = (p: Player) => p.name.trim().split(/\s+/)[0] ?? p.name;
 
 /**
  * The rotation planner: pages you swipe through, one per wave (Wave 1 is the
@@ -74,8 +71,6 @@ export function RotationPlanner({ color }: Props) {
       )
       .map((p) => p.id)
   );
-  const nameList = (ids: string[]) =>
-    ids.map((id) => byId.get(id)).filter((p): p is Player => !!p).map(shortName).join(', ');
 
   const tap = () => void Haptics.selectionAsync();
   const setLineups = (next: string[][]) => setRotation({ lineups: next });
@@ -200,7 +195,6 @@ export function RotationPlanner({ color }: Props) {
       ...benchAll.filter((p) => unavailable.has(p.id)),
     ];
     const warn = lineup.length !== size;
-    const diff = k > 0 ? waveDiff(match.rotation, k) : null;
     const isLast = k === lineups.length - 1;
     return (
       <ScrollView
@@ -218,13 +212,6 @@ export function RotationPlanner({ color }: Props) {
             </Pressable>
           )}
         </View>
-        {diff && (
-          <Text style={styles.diff} numberOfLines={2}>
-            {diff.out.length || diff.in.length
-              ? `Off: ${nameList(diff.out) || '—'}   ·   On: ${nameList(diff.in) || '—'}`
-              : 'Same five as the wave before — tap players to change it'}
-          </Text>
-        )}
 
         <View style={styles.capRow}>
           <Text style={styles.cap}>On court</Text>
@@ -556,7 +543,6 @@ const styles = StyleSheet.create({
     borderColor: theme.controlBorder,
   },
   smallBtnText: { color: theme.text, fontWeight: '700', fontSize: 13 },
-  diff: { color: theme.textDim, fontSize: 13, fontWeight: '600', lineHeight: 18 },
   capRow: {
     flexDirection: 'row',
     alignItems: 'center',
