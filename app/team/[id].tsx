@@ -347,8 +347,11 @@ export default function TeamScreen() {
                 it when tapped. */}
             <View style={styles.hoopsRow}>
               <Pressable
-                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
-                onPress={() => setRosterOpen(true)}
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setRosterOpen(true);
+                }}
               >
                 <Text style={styles.flatText}>Roster</Text>
               </Pressable>
@@ -356,14 +359,20 @@ export default function TeamScreen() {
                   and leaves every player where they are; Reset also moves
                   everyone home. */}
               <Pressable
-                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
-                onPress={clearBoard}
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  clearBoard();
+                }}
               >
                 <Text style={styles.flatText}>Clear</Text>
               </Pressable>
               <Pressable
-                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
-                onPress={resetField}
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  resetField();
+                }}
               >
                 <Text style={styles.flatText}>Reset</Text>
               </Pressable>
@@ -374,7 +383,7 @@ export default function TeamScreen() {
                 style={({ pressed }) => [
                   styles.flatBtn,
                   match.opponent.on && styles.flatBtnOn,
-                  pressed && styles.pressed,
+                  pressed && (match.opponent.on ? styles.flatPressedOn : styles.flatPressed),
                 ]}
                 onPress={() => {
                   void Haptics.selectionAsync();
@@ -394,7 +403,7 @@ export default function TeamScreen() {
                 style={({ pressed }) => [
                   styles.flatBtn,
                   trailsOn && styles.flatBtnOn,
-                  pressed && styles.pressed,
+                  pressed && (trailsOn ? styles.flatPressedOn : styles.flatPressed),
                 ]}
                 onPress={() => {
                   void Haptics.selectionAsync();
@@ -406,7 +415,7 @@ export default function TeamScreen() {
                 </Text>
               </Pressable>
               <Pressable
-                style={({ pressed }) => [styles.flatBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
                 onPress={() => {
                   void Haptics.selectionAsync();
                   setCourtMode(courtMode === 'half' ? 'full' : 'half');
@@ -469,7 +478,7 @@ export default function TeamScreen() {
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.hoopsRow}>
               <Pressable
-                style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.flatPressed]}
                 onPress={() => {
                   void Haptics.selectionAsync();
                   setSide(side === 'defense' ? 'offense' : 'defense');
@@ -499,8 +508,11 @@ export default function TeamScreen() {
               />
               {/* Save where the five stand now as a named set. */}
               <Pressable
-                style={({ pressed }) => [styles.flatBtn, styles.saveSetBtn, pressed && styles.pressed]}
-                onPress={() => setSaveSetOpen(true)}
+                style={({ pressed }) => [styles.flatBtn, styles.saveSetBtn, pressed && styles.flatPressed]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setSaveSetOpen(true);
+                }}
                 hitSlop={4}
               >
                 <Text style={styles.saveSetText}>＋</Text>
@@ -664,6 +676,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
+  /** Pressed: the button dips and brightens under the finger, so a tap is
+   *  felt as well as seen (each tap also fires a light haptic). */
+  flatPressed: {
+    backgroundColor: theme.control,
+    borderColor: theme.controlBorder,
+    transform: [{ scale: 0.96 }],
+  },
+  /** Pressed while lit (white): dim a touch and dip. */
+  flatPressedOn: { opacity: 0.8, transform: [{ scale: 0.96 }] },
   /** On state (Opponents, Trace): solid white, dark text. */
   flatBtnOn: { backgroundColor: theme.text, borderColor: theme.text },
   flatText: { color: theme.text, fontWeight: '800', fontSize: 14 },
