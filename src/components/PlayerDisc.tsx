@@ -102,6 +102,10 @@ function PlayerDiscBase({
   // values so the drag worklets always read the current link, even one set by
   // a hold at the start of this very drag.
   const linkIdx = useSharedValue(link ? link.index : -1);
+  // Whether a drag is in flight, so the long press ending (it ends the moment
+  // the finger travels a few points — i.e. when the drag begins) doesn't
+  // release the glue; the drag's own end does that.
+  const dragging = useSharedValue(false);
   const rimX = useSharedValue(link?.rimX ?? 0);
   const rimY = useSharedValue(link?.rimY ?? 0);
   useEffect(() => {
@@ -163,6 +167,7 @@ function PlayerDiscBase({
     .minDistance(10)
     .enabled(!locked)
     .onStart(() => {
+      dragging.value = true;
       originX.value = x.value;
       originY.value = y.value;
       pts.value = [x.value, y.value];
@@ -197,6 +202,7 @@ function PlayerDiscBase({
         runOnJS(onLinkedMove)(linkIdx.value, d.x, d.y);
       }
       // Letting go ends the glue (the hold and this drag were one touch).
+      dragging.value = false;
       if (linkIdx.value >= 0 && onRelease) runOnJS(onRelease)(player.id);
       runOnJS(onDragEnd)(
         player.id,
@@ -232,10 +238,10 @@ function PlayerDiscBase({
     .onStart(() => {
       runOnJS(hold)(player.id);
     })
-    .onEnd(() => {
-      // Lifted without dragging: release. (A drag's own end also releases —
-      // the pan runs alongside this and ends after the long press does.)
-      if (onRelease) runOnJS(onRelease)(player.id);
+    .onFinalize(() => {
+      // The long press ends as soon as the finger travels (that's the drag
+      // starting), so only release here if no drag took over — lifted still.
+      if (!dragging.value && onRelease) runOnJS(onRelease)(player.id);
     });
 
   const gesture = Gesture.Simultaneous(

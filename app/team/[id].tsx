@@ -488,75 +488,89 @@ export default function TeamScreen() {
       />
 
       {isHoops ? (
-        /* Basketball bottom row: Offense/Defense (ours), our formation, ＋,
-           eye (show / hide opponents), their formation. */
+        /* Basketball bottom: two labelled columns. Ours (the team name):
+           Offense/Defense, our formation, ＋. Opponent: their formation and
+           a show/hide eye. */
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
-            <View style={styles.hoopsRow}>
-              <Pressable
-                style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.flatPressed]}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setSide(side === 'defense' ? 'offense' : 'defense');
-                }}
-              >
-                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  {sym ? (side === 'defense' ? 'DEF' : 'OFF') : side === 'defense' ? 'Defense' : 'Offense'}
+            <View style={styles.hoopsCols}>
+              <View style={styles.hoopsCol}>
+                <Text style={styles.colCap} numberOfLines={1}>
+                  {team.name}
                 </Text>
-              </Pressable>
-              <FormationPicker
-                fill
-                compact
-                height={BAR_BTN_H}
-                label="OUR"
-                formations={ourList}
-                index={match.formationIdx}
-                onSelect={setFormation}
-                onDeleteSaved={deleteCustomSet}
-                onOverwriteSaved={overwriteSet}
-                title={`Our ${side}`}
-              />
-              {/* Save where the five stand now as a named set. */}
-              <Pressable
-                style={({ pressed }) => [styles.flatBtn, styles.saveSetBtn, pressed && styles.flatPressed]}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setSaveSetOpen(true);
-                }}
-                hitSlop={4}
-              >
-                <Text style={styles.saveSetText}>＋</Text>
-              </Pressable>
-              {/* Show / hide the opponents: a square eye button beside their
-                  picker, lit when they're showing (the ＋ beside ours is the
-                  same shape). */}
-              <Pressable
-                style={({ pressed }) => [
-                  styles.flatBtn,
-                  styles.saveSetBtn,
-                  match.opponent.on && styles.flatBtnOn,
-                  pressed && (match.opponent.on ? styles.flatPressedOn : styles.flatPressed),
-                ]}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  toggleOpponent();
-                }}
-                hitSlop={4}
-              >
-                <Text style={[styles.eyeText, !match.opponent.on && styles.flatTextOff]}>👁</Text>
-              </Pressable>
-              <FormationPicker
-                fill
-                compact
-                height={BAR_BTN_H}
-                label="OPP"
-                formations={theirList}
-                index={match.opponent.formationIdx}
-                onSelect={setOpponentFormation}
-                onDeleteSaved={deleteCustomSet}
-                onOverwriteSaved={overwriteSet}
-                title={`Their ${theirSide}`}
-              />
+                <View style={styles.hoopsRow}>
+                  <Pressable
+                    style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.flatPressed]}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setSide(side === 'defense' ? 'offense' : 'defense');
+                    }}
+                  >
+                    <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                      {sym ? (side === 'defense' ? 'DEF' : 'OFF') : side === 'defense' ? 'Defense' : 'Offense'}
+                    </Text>
+                  </Pressable>
+                  <FormationPicker
+                    fill
+                    compact
+                    height={BAR_BTN_H}
+                    formations={ourList}
+                    index={match.formationIdx}
+                    onSelect={setFormation}
+                    onDeleteSaved={deleteCustomSet}
+                    onOverwriteSaved={overwriteSet}
+                    title={`Our ${side}`}
+                  />
+                  {/* Save where the five stand now as a named set. */}
+                  <Pressable
+                    style={({ pressed }) => [styles.flatBtn, styles.saveSetBtn, pressed && styles.flatPressed]}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setSaveSetOpen(true);
+                    }}
+                    hitSlop={4}
+                  >
+                    <Text style={styles.saveSetText}>＋</Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={[styles.hoopsCol, styles.hoopsColOpp]}>
+                <Text style={styles.colCap} numberOfLines={1}>
+                  Opponent
+                </Text>
+                <View style={styles.hoopsRow}>
+                  <FormationPicker
+                    fill
+                    compact
+                    height={BAR_BTN_H}
+                    formations={theirList}
+                    index={match.opponent.formationIdx}
+                    onSelect={setOpponentFormation}
+                    onDeleteSaved={deleteCustomSet}
+                    onOverwriteSaved={overwriteSet}
+                    title={`Their ${theirSide}`}
+                  />
+                  {/* Show / hide the opponents: lit when they're on the floor. */}
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.flatBtn,
+                      styles.saveSetBtn,
+                      match.opponent.on && styles.flatBtnOn,
+                      pressed && (match.opponent.on ? styles.flatPressedOn : styles.flatPressed),
+                    ]}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      toggleOpponent();
+                    }}
+                    hitSlop={4}
+                  >
+                    <Text style={[styles.eyeText, match.opponent.on ? styles.flatTextOn : styles.flatTextOff]}>
+                      {match.opponent.on ? '◉' : '○'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
             </View>
           </View>
         ) : null
@@ -735,7 +749,19 @@ const styles = StyleSheet.create({
   /** The ＋ (save set) button at the end of the bottom row: square. */
   saveSetBtn: { flex: 0, width: BAR_BTN_H },
   saveSetText: { color: theme.text, fontSize: 22, fontWeight: '800', marginTop: -2 },
-  eyeText: { fontSize: 20 },
+  eyeText: { fontSize: 22, fontWeight: '800', marginTop: -2 },
+  /** Bottom bar as two labelled columns: ours (wider) and the opponent's. */
+  hoopsCols: { flexDirection: 'row', gap: 14, alignItems: 'flex-end' },
+  hoopsCol: { flex: 3, gap: 4 },
+  hoopsColOpp: { flex: 2 },
+  colCap: {
+    color: theme.textDim,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    marginLeft: 2,
+  },
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
