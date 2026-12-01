@@ -489,7 +489,7 @@ export default function TeamScreen() {
 
       {isHoops ? (
         /* Basketball bottom row: Offense/Defense (ours), our formation, ＋,
-           Show opponents, their formation. */
+           eye (show / hide opponents), their formation. */
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.hoopsRow}>
@@ -527,10 +527,13 @@ export default function TeamScreen() {
               >
                 <Text style={styles.saveSetText}>＋</Text>
               </Pressable>
+              {/* Show / hide the opponents: a square eye button beside their
+                  picker, lit when they're showing (the ＋ beside ours is the
+                  same shape). */}
               <Pressable
                 style={({ pressed }) => [
                   styles.flatBtn,
-                  styles.sideBtn,
+                  styles.saveSetBtn,
                   match.opponent.on && styles.flatBtnOn,
                   pressed && (match.opponent.on ? styles.flatPressedOn : styles.flatPressed),
                 ]}
@@ -538,14 +541,9 @@ export default function TeamScreen() {
                   void Haptics.selectionAsync();
                   toggleOpponent();
                 }}
+                hitSlop={4}
               >
-                <Text
-                  style={[styles.flatText, match.opponent.on ? styles.flatTextOn : styles.flatTextOff]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  {sym ? 'Show' : 'Show opponent'}
-                </Text>
+                <Text style={[styles.eyeText, !match.opponent.on && styles.flatTextOff]}>👁</Text>
               </Pressable>
               <FormationPicker
                 fill
@@ -737,6 +735,7 @@ const styles = StyleSheet.create({
   /** The ＋ (save set) button at the end of the bottom row: square. */
   saveSetBtn: { flex: 0, width: BAR_BTN_H },
   saveSetText: { color: theme.text, fontSize: 22, fontWeight: '800', marginTop: -2 },
+  eyeText: { fontSize: 20 },
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
