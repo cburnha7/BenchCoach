@@ -25,6 +25,8 @@ type Props = {
   scaleY: number;
   markerScale: number;
   hasBall: boolean;
+  /** Board lock: no dragging (taps still work). */
+  locked?: boolean;
   onMove: (index: number, x: number, y: number) => void;
   onDoubleTap: (index: number) => void;
   onDragEnd: (
@@ -48,6 +50,7 @@ function OpponentMarkerBase({
   scaleY,
   markerScale,
   hasBall,
+  locked = false,
   onMove,
   onDoubleTap,
   onDragEnd,
@@ -86,6 +89,7 @@ function OpponentMarkerBase({
 
   const pan = Gesture.Pan()
     .minDistance(8)
+    .enabled(!locked)
     .onStart(() => {
       originX.value = x.value;
       originY.value = y.value;

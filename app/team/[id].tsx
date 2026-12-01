@@ -25,9 +25,9 @@ import { SubSheet } from '../../src/components/SubSheet';
 import { SaveSetSheet } from '../../src/components/SaveSetSheet';
 import { useTeams } from '../../src/store/useTeams';
 import { useMatch, onFieldCount } from '../../src/store/useMatch';
-import { ourFormations } from '../../src/lib/sports';
+import { ourFormations, oppFormations } from '../../src/lib/sports';
 import { DEFAULT_COLOR, FOUL_OUT, isFouledOutLax } from '../../src/lib/types';
-import { theme, radius, CONTROL_H } from '../../src/lib/theme';
+import { theme, radius, mix, CONTROL_H } from '../../src/lib/theme';
 
 /** Height of every basketball bar control, both rows. Taller than the
  *  standard CONTROL_H (46): easier to hit on the sideline. */
@@ -90,6 +90,8 @@ export default function TeamScreen() {
   const [gameOpen, setGameOpen] = useState(false);
   const [trailsOn, setTrailsOn] = useState(false);
   const [saveSetOpen, setSaveSetOpen] = useState(false);
+  // Board lock: nobody drags during a game; taps (subs, ball) still work.
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     void hydrate();
@@ -120,10 +122,9 @@ export default function TeamScreen() {
   const boardActive =
     ready && (match.opponent.on || trailsOn || match.arrows.length > 0);
 
-  // Basketball formation model: an Offense set and a Defense set are two
-  // independent picks. Whoever's on offense uses the Offense set; whoever's on
-  // defense uses the Defense set. These map onto our index + the opponent's
-  // index depending on which side we are.
+  // Basketball formation model: OUR set for the side we're on, and THEIR set
+  // for the opposite side. Flipping sides swaps in what each team was running
+  // on that side (the store remembers all four).
   const courtMode = match?.courtMode ?? 'full';
   const side = match?.side ?? 'offense';
   const customSets = match?.customSets ?? [];
@@ -142,28 +143,11 @@ export default function TeamScreen() {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     overwriteCustomSet(id);
   };
-  const offenseList = ready
-    ? ourFormations(team.sport, team.size, courtMode, 'offense', customSets)
-    : [];
-  const defenseList = ready
-    ? ourFormations(team.sport, team.size, courtMode, 'defense', customSets)
-    : [];
-  const offenseIdx =
-    side === 'offense' ? match?.formationIdx ?? 0 : match?.opponent.formationIdx ?? 0;
-  const defenseIdx =
-    side === 'defense' ? match?.formationIdx ?? 0 : match?.opponent.formationIdx ?? 0;
-  const setOffenseSet = (i: number) => {
-    const m = useMatch.getState().match;
-    if (!m) return;
-    if (m.side === 'offense') setFormation(i);
-    else setOpponentFormation(i);
-  };
-  const setDefenseSet = (i: number) => {
-    const m = useMatch.getState().match;
-    if (!m) return;
-    if (m.side === 'defense') setFormation(i);
-    else setOpponentFormation(i);
-  };
+  const ourList = ready ? ourFormations(team.sport, team.size, courtMode, side, customSets) : [];
+  const theirList = ready ? oppFormations(team.sport, team.size, courtMode, side, customSets) : [];
+  const theirSide = side === 'offense' ? 'defense' : 'offense';
+  // Phones show the top row as symbols; tablets spell the words out.
+  const sym = !wide;
 
   // Basketball: the pre-planned rotation, shown as two translucent bubbles
   // pinned to the court — Bench (top-left) and Coming off (bottom-left, tap
@@ -386,32 +370,23 @@ export default function TeamScreen() {
            gear). Subs run from the Send Em bar, shown only when some are queued. */
         ready ? (
           <View style={styles.hoopsTop}>
-            {/* One row of five flat buttons above the court: Opponents and
-                Trace light up (white) when on and go grey when off; the court
-                button shows the current choice and flips it when tapped; then
-                Clear and Reset. The second row of five (Roster,
-                Offense/Defense, the two pickers, ＋) sits below the court. */}
+            {/* Top row: Roster (team-coloured, set apart), Trace, Half/Full
+                court, Clear, Reset, Lock. Trace and Lock light up (white) when
+                on; the court button flips its word. Phones get symbols. */}
             <View style={styles.hoopsRow}>
               <Pressable
                 style={({ pressed }) => [
                   styles.flatBtn,
-                  match.opponent.on && styles.flatBtnOn,
-                  pressed && (match.opponent.on ? styles.flatPressedOn : styles.flatPressed),
+                  { borderColor: color, backgroundColor: mix(color, 0.22) },
+                  pressed && styles.flatPressed,
                 ]}
                 onPress={() => {
                   void Haptics.selectionAsync();
-                  toggleOpponent();
+                  setRosterOpen(true);
                 }}
               >
-                <Text
-                  style={[
-                    styles.flatText,
-                    match.opponent.on ? styles.flatTextOn : styles.flatTextOff,
-                  ]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  Opponents
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                  {sym ? '≡' : 'Roster'}
                 </Text>
               </Pressable>
               <Pressable
@@ -430,7 +405,7 @@ export default function TeamScreen() {
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
-                  Trace
+                  {sym ? '〰' : 'Trace'}
                 </Text>
               </Pressable>
               <Pressable
@@ -441,7 +416,9 @@ export default function TeamScreen() {
                 }}
               >
                 <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  {courtMode === 'half' ? 'Half court' : 'Full court'}
+                  {sym
+                    ? courtMode === 'half' ? '◧' : '▣'
+                    : courtMode === 'half' ? 'Half court' : 'Full court'}
                 </Text>
               </Pressable>
               {/* Clear wipes the line work (passes, trails, drawings, shots)
@@ -455,7 +432,7 @@ export default function TeamScreen() {
                 }}
               >
                 <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  Clear
+                  {sym ? '✕' : 'Clear'}
                 </Text>
               </Pressable>
               <Pressable
@@ -466,11 +443,29 @@ export default function TeamScreen() {
                 }}
               >
                 <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  Reset
+                  {sym ? '↺' : 'Reset'}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.flatBtn,
+                  locked && styles.flatBtnOn,
+                  pressed && (locked ? styles.flatPressedOn : styles.flatPressed),
+                ]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setLocked((on) => !on);
+                }}
+              >
+                <Text
+                  style={[styles.flatText, locked ? styles.flatTextOn : styles.flatTextOff]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {sym ? (locked ? '🔒' : '🔓') : locked ? 'Locked' : 'Lock'}
                 </Text>
               </Pressable>
             </View>
-
           </View>
         ) : null
       ) : wide ? (
@@ -511,6 +506,7 @@ export default function TeamScreen() {
         trailsOn={trailsOn}
         onPlayerAction={setActionFor}
         onEmptySlot={(x, y) => setBringOnSlot({ x, y })}
+        locked={locked}
         corners={
           rotationBubbles
             ? { topLeft: rotationBubbles.bench, bottomLeft: rotationBubbles.off }
@@ -519,22 +515,11 @@ export default function TeamScreen() {
       />
 
       {isHoops ? (
-        /* Basketball bottom row of five: Roster, Offense/Defense, the two
-           formation pickers, ＋ (save set). No gear — nothing's left in it. */
+        /* Basketball bottom row: Offense/Defense (ours), our formation, ＋,
+           Show opponents, their formation. */
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.hoopsRow}>
-              <Pressable
-                style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.flatPressed]}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setRosterOpen(true);
-                }}
-              >
-                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  Roster
-                </Text>
-              </Pressable>
               <Pressable
                 style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.flatPressed]}
                 onPress={() => {
@@ -543,32 +528,20 @@ export default function TeamScreen() {
                 }}
               >
                 <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
-                  {side === 'defense' ? 'Defense' : 'Offense'}
+                  {sym ? (side === 'defense' ? 'DEF' : 'OFF') : side === 'defense' ? 'Defense' : 'Offense'}
                 </Text>
               </Pressable>
               <FormationPicker
                 fill
                 compact
                 height={BAR_BTN_H}
-                label="OFF"
-                formations={offenseList}
-                index={offenseIdx}
-                onSelect={setOffenseSet}
+                label="OUR"
+                formations={ourList}
+                index={match.formationIdx}
+                onSelect={setFormation}
                 onDeleteSaved={deleteCustomSet}
                 onOverwriteSaved={overwriteSet}
-                title="Offense formation"
-              />
-              <FormationPicker
-                fill
-                compact
-                height={BAR_BTN_H}
-                label="DEF"
-                formations={defenseList}
-                index={defenseIdx}
-                onSelect={setDefenseSet}
-                onDeleteSaved={deleteCustomSet}
-                onOverwriteSaved={overwriteSet}
-                title="Defense formation"
+                title={`Our ${side}`}
               />
               {/* Save where the five stand now as a named set. */}
               <Pressable
@@ -581,6 +554,38 @@ export default function TeamScreen() {
               >
                 <Text style={styles.saveSetText}>＋</Text>
               </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.flatBtn,
+                  styles.sideBtn,
+                  match.opponent.on && styles.flatBtnOn,
+                  pressed && (match.opponent.on ? styles.flatPressedOn : styles.flatPressed),
+                ]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  toggleOpponent();
+                }}
+              >
+                <Text
+                  style={[styles.flatText, match.opponent.on ? styles.flatTextOn : styles.flatTextOff]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {sym ? 'OPP' : 'Opponents'}
+                </Text>
+              </Pressable>
+              <FormationPicker
+                fill
+                compact
+                height={BAR_BTN_H}
+                label="OPP"
+                formations={theirList}
+                index={match.opponent.formationIdx}
+                onSelect={setOpponentFormation}
+                onDeleteSaved={deleteCustomSet}
+                onOverwriteSaved={overwriteSet}
+                title={`Their ${theirSide}`}
+              />
             </View>
           </View>
         ) : null

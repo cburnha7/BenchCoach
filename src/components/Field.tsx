@@ -63,9 +63,11 @@ type Props = {
    * a button and stays above everything.
    */
   corners?: { topLeft?: React.ReactNode; bottomLeft?: React.ReactNode };
+  /** Board lock: nobody drags (players or opponent markers); taps still work. */
+  locked?: boolean;
 };
 
-export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners }: Props) {
+export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, locked = false }: Props) {
   const match = useMatch((s) => s.match);
   const movePlayer = useMatch((s) => s.movePlayer);
   const moveOpponent = useMatch((s) => s.moveOpponent);
@@ -390,6 +392,7 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners }:
                 scaleY={scaleY}
                 markerScale={discScale}
                 hasBall={match.opponent.holder === i}
+                locked={locked}
                 onMove={moveOpponent}
                 onDoubleTap={tapOpponentBall}
                 onDragEnd={handleOppDragEnd}
@@ -401,6 +404,7 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners }:
             <PlayerDisc
               key={p.id}
               player={p}
+              locked={locked}
               color={color}
               scaleX={scaleX}
               scaleY={scaleY}

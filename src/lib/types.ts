@@ -189,6 +189,11 @@ export type MatchState = {
   courtMode: 'full' | 'half';
   /** Basketball/lacrosse: show our offense or our defense. */
   side: Side;
+  /**
+   * Basketball: each team's chosen set for each side, so flipping Offense ↔
+   * Defense brings back our Man and their 3-2 rather than resetting either.
+   */
+  sideMemory: { ourOffense: number; ourDefense: number; oppOffense: number; oppDefense: number };
   /** Coordinate-space version, so saved matches re-lay when the geometry changes. */
   coordV: number;
   /** Half length in minutes. */

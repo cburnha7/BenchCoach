@@ -198,6 +198,7 @@ function emptyMatch(teamId: string, size: TeamSize, sport: Sport): MatchState {
     formationIdx: 0,
     courtMode: 'full',
     side: 'offense',
+    sideMemory: { ourOffense: 0, ourDefense: 0, oppOffense: 0, oppDefense: 0 },
     coordV: LAX_COORD_V,
     halfLen: 25,
     remaining: 25 * 60,
@@ -976,9 +977,21 @@ export const useMatch = create<MatchStore>((set, get) => {
     setSide: (side) => {
       patch((m) => {
         if (side === m.side) return m;
-        const next = { ...m, side };
-        next.formationIdx = clamp(m.formationIdx, 0, Math.max(0, formCount(next) - 1));
-        const oppIdx = clamp(m.opponent.formationIdx, 0, Math.max(0, oppCount(next) - 1));
+        // Remember what each team ran on the side we're leaving, and bring
+        // back what each ran on the side we're entering.
+        const mem = { ...(m.sideMemory ?? { ourOffense: 0, ourDefense: 0, oppOffense: 0, oppDefense: 0 }) };
+        if (m.side === 'offense') {
+          mem.ourOffense = m.formationIdx;
+          mem.oppDefense = m.opponent.formationIdx;
+        } else {
+          mem.ourDefense = m.formationIdx;
+          mem.oppOffense = m.opponent.formationIdx;
+        }
+        const next = { ...m, side, sideMemory: mem };
+        const wantOurs = side === 'offense' ? mem.ourOffense : mem.ourDefense;
+        const wantOpp = side === 'offense' ? mem.oppDefense : mem.oppOffense;
+        next.formationIdx = clamp(wantOurs, 0, Math.max(0, formCount(next) - 1));
+        const oppIdx = clamp(wantOpp, 0, Math.max(0, oppCount(next) - 1));
         const roster = placeOnSlots(m.roster, slotsOf(next));
         return {
           ...next,

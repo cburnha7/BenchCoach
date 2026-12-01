@@ -37,6 +37,8 @@ type Props = {
   fouledOut?: boolean;
   /** True when this player is on the ball. */
   hasBall: boolean;
+  /** Board lock: no dragging (taps still work). */
+  locked?: boolean;
   /** Committed once, on release, in field coordinates. */
   onMove: (id: string, x: number, y: number) => void;
   /** Called on release with the drag's start, end, and sampled path. */
@@ -65,6 +67,7 @@ function PlayerDiscBase({
   fouls,
   fouledOut,
   hasBall,
+  locked = false,
   onMove,
   onDragEnd,
   onDoubleTap,
@@ -115,6 +118,7 @@ function PlayerDiscBase({
    */
   const pan = Gesture.Pan()
     .minDistance(10)
+    .enabled(!locked)
     .onStart(() => {
       originX.value = x.value;
       originY.value = y.value;
