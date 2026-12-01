@@ -90,7 +90,7 @@ function OpponentMarkerBase({
   useEffect(() => {
     if (!flash) return;
     flashV.value = 0;
-    flashV.value = withSequence(withTiming(1, { duration: 140 }), withTiming(0, { duration: 420 }));
+    flashV.value = withSequence(withTiming(1, { duration: 90 }), withTiming(0, { duration: 260 }));
   }, [flash, flashV]);
 
   useEffect(() => {

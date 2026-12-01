@@ -297,7 +297,7 @@ type MatchStore = {
    * Hold a player: glue the nearest opponent marker on the hoop side of them
    * (their defender) to them for as long as the finger stays down. Offense only.
    */
-  linkMan: (playerId: string) => void;
+  linkMan: (playerId: string) => number;
   /** Finger lifted: the glue releases. */
   releaseMan: (playerId: string) => void;
 
@@ -896,6 +896,7 @@ export const useMatch = create<MatchStore>((set, get) => {
     },
 
     linkMan: (playerId) => {
+      let chosen = -1;
       patch((m) => {
         if (m.sport !== 'basketball' || m.side !== 'offense') return m;
         const links = { ...m.manLinks };
@@ -928,12 +929,14 @@ export const useMatch = create<MatchStore>((set, get) => {
           if (links[pid] === best) delete links[pid];
         });
         links[playerId] = best;
+        chosen = best;
         return {
           ...m,
           manLinks: links,
           linkFlash: { index: best, n: (m.linkFlash?.n ?? 0) + 1 },
         };
       }, false);
+      return chosen;
     },
 
     deleteCustomSet: (id) => {

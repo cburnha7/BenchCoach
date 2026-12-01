@@ -42,10 +42,14 @@ type Props = {
   locked?: boolean;
   /** The opponent marker glued to this player, and the hoop they attack. */
   link?: { index: number; rimX: number; rimY: number } | null;
+  /** The hoop this player attacks (where a glued defender stands toward). */
+  rim?: { x: number; y: number };
   /** Live positions of glued markers while a drag is in flight (UI thread). */
   oppLive?: SharedValue<Record<number, { x: number; y: number }>>;
-  /** Hold the disc still: glue their defender for as long as the finger stays down. */
-  onHold?: (id: string) => void;
+  /** Hold the disc still: glue their defender for as long as the finger stays
+   *  down. Returns the glued marker's index (or -1) so the drag can use it
+   *  immediately, without waiting for a re-render. */
+  onHold?: (id: string) => number;
   /** Finger lifted after a hold (with or without a drag): the glue releases. */
   onRelease?: (id: string) => void;
   /** Committed on release for the glued marker, in field coordinates. */
@@ -80,6 +84,7 @@ function PlayerDiscBase({
   hasBall,
   locked = false,
   link = null,
+  rim,
   oppLive,
   onHold,
   onRelease,
@@ -106,13 +111,15 @@ function PlayerDiscBase({
   // the finger travels a few points — i.e. when the drag begins) doesn't
   // release the glue; the drag's own end does that.
   const dragging = useSharedValue(false);
-  const rimX = useSharedValue(link?.rimX ?? 0);
-  const rimY = useSharedValue(link?.rimY ?? 0);
+  const rimX = useSharedValue(rim?.x ?? link?.rimX ?? 0);
+  const rimY = useSharedValue(rim?.y ?? link?.rimY ?? 0);
   useEffect(() => {
     linkIdx.value = link ? link.index : -1;
-    rimX.value = link?.rimX ?? 0;
-    rimY.value = link?.rimY ?? 0;
-  }, [link, linkIdx, rimX, rimY]);
+  }, [link, linkIdx]);
+  useEffect(() => {
+    rimX.value = rim?.x ?? link?.rimX ?? 0;
+    rimY.value = rim?.y ?? link?.rimY ?? 0;
+  }, [rim, link, rimX, rimY]);
 
   // Snap to the stored position instantly. A spring here overshot on Reset —
   // players slingshot past their slots before settling — which read as a bug.
@@ -138,8 +145,16 @@ function PlayerDiscBase({
   };
 
   const hold = (pid: string) => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    onHold?.(pid);
+    // Glue first, synchronously into the shared value the drag reads, so a
+    // drag that starts the instant after the flash already carries the man.
+    const idx = onHold ? onHold(pid) : -1;
+    linkIdx.value = typeof idx === 'number' ? idx : -1;
+    if (linkIdx.value >= 0) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const release = (pid: string) => {
+    linkIdx.value = -1;
+    onRelease?.(pid);
   };
 
   /** Where the glued defender stands for a man at (mx, my): a step on the
@@ -189,6 +204,11 @@ function PlayerDiscBase({
         oppLive.value = { ...oppLive.value, [linkIdx.value]: defenderFor(x.value, y.value) };
       }
     })
+    .onTouchesUp(() => {
+      // The finger is up: the glue ends with the touch, drag or no drag.
+      // (The state callbacks below still see linkIdx for their commit.)
+      if (linkIdx.value >= 0) runOnJS(release)(player.id);
+    })
     .onEnd(() => {
       pressed.value = withTiming(0, { duration: 160 });
       const flat = [...pts.value, x.value, y.value];
@@ -201,9 +221,7 @@ function PlayerDiscBase({
         const d = defenderFor(x.value, y.value);
         runOnJS(onLinkedMove)(linkIdx.value, d.x, d.y);
       }
-      // Letting go ends the glue (the hold and this drag were one touch).
       dragging.value = false;
-      if (linkIdx.value >= 0 && onRelease) runOnJS(onRelease)(player.id);
       runOnJS(onDragEnd)(
         player.id,
         { x: originX.value, y: originY.value },
@@ -232,17 +250,14 @@ function PlayerDiscBase({
   // Hold still for a beat: glue / release the defender. Runs alongside the
   // drag so the same touch can hold, then drag the pair away together.
   const longPress = Gesture.LongPress()
-    .minDuration(800) // well past a tap's 500ms, so the two never collide
+    .minDuration(600) // past a tap's 500ms, so the two never collide
     .maxDistance(12)
     .enabled(!!onHold)
     .onStart(() => {
       runOnJS(hold)(player.id);
-    })
-    .onFinalize(() => {
-      // The long press ends as soon as the finger travels (that's the drag
-      // starting), so only release here if no drag took over — lifted still.
-      if (!dragging.value && onRelease) runOnJS(onRelease)(player.id);
     });
+  // No release here: the long press ends the moment the finger travels
+  // (that's the drag starting). The pan's touch-up handles every release.
 
   const gesture = Gesture.Simultaneous(
     Gesture.Race(pan, Gesture.Exclusive(doubleTap, singleTap)),

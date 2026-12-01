@@ -426,6 +426,7 @@ export function Field({ color, trailsOn, onPlayerAction, onEmptySlot, corners, l
                   ? { index: match.manLinks[p.id], rimX: rim.x, rimY: rim.y }
                   : null
               }
+              rim={isHoops ? rim : undefined}
               oppLive={oppLive}
               onHold={isHoops && match.side === 'offense' ? linkMan : undefined}
               onRelease={isHoops ? releaseMan : undefined}
