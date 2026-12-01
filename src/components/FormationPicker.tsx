@@ -31,6 +31,8 @@ type Props = {
   fill?: boolean;
   /** Three-up rows: no minimum width, tighter padding, smaller name. */
   compact?: boolean;
+  /** Trigger height override (defaults to CONTROL_H). */
+  height?: number;
   /** Heading in the picker sheet. Defaults to "Formation". */
   title?: string;
 };
@@ -48,6 +50,7 @@ export function FormationPicker({
   inline = false,
   fill = false,
   compact = false,
+  height,
   title = 'Formation',
   onDeleteSaved,
   onOverwriteSaved,
@@ -104,6 +107,7 @@ export function FormationPicker({
           inline && styles.triggerInline,
           fill && styles.triggerFill,
           compact && styles.triggerCompact,
+          height != null && { height },
           pressed && styles.pressed,
         ]}
         onPress={() => setOpen(true)}

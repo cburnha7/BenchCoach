@@ -29,9 +29,9 @@ import { ourFormations } from '../../src/lib/sports';
 import { DEFAULT_COLOR, FOUL_OUT, isFouledOutLax } from '../../src/lib/types';
 import { theme, radius, CONTROL_H } from '../../src/lib/theme';
 
-/** Height of the basketball top-row controls: shorter than CONTROL_H (46),
- *  but tall enough for a toggle's caption over its track. */
-const TOP_BTN_H = 42;
+/** Height of every basketball bar control, both rows. Taller than the
+ *  standard CONTROL_H (46): easier to hit on the sideline. */
+const BAR_BTN_H = 54;
 
 /**
  * Past this width every control fits on one line, so both bars and the footer
@@ -358,20 +358,12 @@ export default function TeamScreen() {
            gear). Subs run from the Send Em bar, shown only when some are queued. */
         ready ? (
           <View style={styles.hoopsTop}>
-            {/* Every control on the bar is the same flat button. Opponents
-                and Trace light up (white) when on and go grey when off; the
-                court and side buttons just show the current choice and flip
-                it when tapped. */}
+            {/* One row of five flat buttons above the court. Opponents and
+                Trace light up (white) when on and go grey when off; the court
+                button shows the current choice and flips it when tapped. The
+                second row of five (Roster, Offense/Defense, the two pickers,
+                ＋) sits below the court. */}
             <View style={styles.hoopsRow}>
-              <Pressable
-                style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setRosterOpen(true);
-                }}
-              >
-                <Text style={styles.flatText}>Roster</Text>
-              </Pressable>
               {/* Clear wipes the line work (passes, trails, drawings, shots)
                   and leaves every player where they are; Reset also moves
                   everyone home. */}
@@ -382,7 +374,9 @@ export default function TeamScreen() {
                   clearBoard();
                 }}
               >
-                <Text style={styles.flatText}>Clear</Text>
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                  Clear
+                </Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [styles.flatBtn, pressed && styles.flatPressed]}
@@ -391,11 +385,10 @@ export default function TeamScreen() {
                   resetField();
                 }}
               >
-                <Text style={styles.flatText}>Reset</Text>
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                  Reset
+                </Text>
               </Pressable>
-            </View>
-
-            <View style={styles.hoopsRow}>
               <Pressable
                 style={({ pressed }) => [
                   styles.flatBtn,
@@ -412,6 +405,8 @@ export default function TeamScreen() {
                     styles.flatText,
                     match.opponent.on ? styles.flatTextOn : styles.flatTextOff,
                   ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
                   Opponents
                 </Text>
@@ -427,7 +422,11 @@ export default function TeamScreen() {
                   setTrailsOn((on) => !on);
                 }}
               >
-                <Text style={[styles.flatText, trailsOn ? styles.flatTextOn : styles.flatTextOff]}>
+                <Text
+                  style={[styles.flatText, trailsOn ? styles.flatTextOn : styles.flatTextOff]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
                   Trace
                 </Text>
               </Pressable>
@@ -438,7 +437,7 @@ export default function TeamScreen() {
                   setCourtMode(courtMode === 'half' ? 'full' : 'half');
                 }}
               >
-                <Text style={styles.flatText}>
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
                   {courtMode === 'half' ? 'Half court' : 'Full court'}
                 </Text>
               </Pressable>
@@ -488,9 +487,8 @@ export default function TeamScreen() {
       />
 
       {isHoops ? (
-        /* Basketball bottom: the Offense/Defense switch beside the two
-           formation pickers. Everything else sits in the rows above the court;
-           no gear, since nothing would be left in it. */
+        /* Basketball bottom row of five: Roster, Offense/Defense, the two
+           formation pickers, ＋ (save set). No gear — nothing's left in it. */
         ready ? (
           <View style={[styles.hoopsBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.hoopsRow}>
@@ -498,14 +496,28 @@ export default function TeamScreen() {
                 style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.flatPressed]}
                 onPress={() => {
                   void Haptics.selectionAsync();
+                  setRosterOpen(true);
+                }}
+              >
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                  Roster
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.flatBtn, styles.sideBtn, pressed && styles.flatPressed]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
                   setSide(side === 'defense' ? 'offense' : 'defense');
                 }}
               >
-                <Text style={styles.flatText}>{side === 'defense' ? 'Defense' : 'Offense'}</Text>
+                <Text style={styles.flatText} numberOfLines={1} adjustsFontSizeToFit>
+                  {side === 'defense' ? 'Defense' : 'Offense'}
+                </Text>
               </Pressable>
               <FormationPicker
                 fill
                 compact
+                height={BAR_BTN_H}
                 label="OFF"
                 formations={offenseList}
                 index={offenseIdx}
@@ -517,6 +529,7 @@ export default function TeamScreen() {
               <FormationPicker
                 fill
                 compact
+                height={BAR_BTN_H}
                 label="DEF"
                 formations={defenseList}
                 index={defenseIdx}
@@ -686,7 +699,7 @@ const styles = StyleSheet.create({
    *  standard control so the top rows don't eat the court. */
   flatBtn: {
     flex: 1,
-    height: TOP_BTN_H,
+    height: BAR_BTN_H,
     borderRadius: radius.md,
     backgroundColor: theme.surface,
     borderWidth: 1,
@@ -709,17 +722,17 @@ const styles = StyleSheet.create({
   flatText: { color: theme.text, fontWeight: '800', fontSize: 14 },
   flatTextOn: { color: theme.bg },
   flatTextOff: { color: theme.textDim },
-  /** The Offense/Defense button beside the pickers: their height, narrower. */
-  sideBtn: { flex: 0.8, height: CONTROL_H },
-  /** The ＋ (save set) button at the end of the bottom row: square, picker height. */
-  saveSetBtn: { flex: 0, width: 46, height: CONTROL_H },
+  /** Roster and Offense/Defense beside the pickers: a little narrower. */
+  sideBtn: { flex: 0.8 },
+  /** The ＋ (save set) button at the end of the bottom row: square. */
+  saveSetBtn: { flex: 0, width: BAR_BTN_H },
   saveSetText: { color: theme.text, fontSize: 22, fontWeight: '800', marginTop: -2 },
   /** Basketball board controls below the court. */
   hoopsBar: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
   hoopsRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
   /** Rotation "Next" bar above the court, shown while a plan has waves. */
   nextBar: {
-    minHeight: TOP_BTN_H,
+    minHeight: BAR_BTN_H,
     borderRadius: radius.md,
     backgroundColor: theme.live,
     alignItems: 'center',
