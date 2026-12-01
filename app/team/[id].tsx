@@ -211,15 +211,23 @@ export default function TeamScreen() {
     const benchOut = benchAll.filter((p) => !available(p.id)).map((p) => first(p.id));
     const offs = [...onCourt].filter((id) => !next.includes(id)).map(name).filter(Boolean);
 
+    // One name per row; inactive players last, struck through.
     const bench = (
       <View style={styles.bubble}>
         <Text style={styles.bubbleCap}>Bench</Text>
-        <Text style={styles.bubbleNames}>
-          {benchActive.length ? benchActive.join(', ') : 'Nobody'}
-          {benchOut.length ? (
-            <Text style={styles.bubbleStruck}>{'  ' + benchOut.join(', ')}</Text>
-          ) : null}
-        </Text>
+        {benchActive.length === 0 && benchOut.length === 0 && (
+          <Text style={styles.bubbleNames}>Nobody</Text>
+        )}
+        {benchActive.map((n) => (
+          <Text key={n} style={styles.bubbleNames} numberOfLines={1}>
+            {n}
+          </Text>
+        ))}
+        {benchOut.map((n) => (
+          <Text key={`x-${n}`} style={[styles.bubbleNames, styles.bubbleStruck]} numberOfLines={1}>
+            {n}
+          </Text>
+        ))}
       </View>
     );
     const off = (
@@ -236,9 +244,16 @@ export default function TeamScreen() {
         {done ? (
           <Text style={styles.bubbleNames}>Tap to start over from Wave 1</Text>
         ) : (
-          <Text style={[styles.bubbleNames, styles.bubbleOff]}>
-            {offs.length ? offs.join('\n') : 'Nobody · tap to send'}
-          </Text>
+          <>
+            {offs.length === 0 && (
+              <Text style={[styles.bubbleNames, styles.bubbleOff]}>Nobody · tap to send</Text>
+            )}
+            {offs.map((n) => (
+              <Text key={n} style={[styles.bubbleNames, styles.bubbleOff]} numberOfLines={1}>
+                {n}
+              </Text>
+            ))}
+          </>
         )}
       </Pressable>
     );
