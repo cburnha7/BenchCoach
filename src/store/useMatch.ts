@@ -1408,14 +1408,36 @@ export const useMatch = create<MatchStore>((set, get) => {
     },
 
     /** Toggle which opponent has the ball; taking it clears our player's ball. */
+    /**
+     * Double-tap an opponent. First tap gives them the ball; a tap on a
+     * different opponent draws their numbered pass (orange) and moves the
+     * ball; tapping the holder again drops it. Mirrors tapForBall.
+     */
     tapOpponentBall: (index) => {
       patch((m) => {
-        const next = m.opponent.holder === index ? null : index;
+        const cur = m.opponent.holder;
+        const pos = m.opponent.pos ?? [];
+        if (cur === index) {
+          return { ...m, opponent: { ...m.opponent, holder: null } };
+        }
+        const from = cur != null ? pos[cur] : undefined;
+        const to = pos[index];
+        const arrow: PassArrow | null =
+          from && to
+            ? {
+                id: makeId('a'),
+                n: m.arrows.length + 1,
+                from: { x: from.x, y: from.y },
+                to: { x: to.x, y: to.y },
+                opponent: true,
+              }
+            : null;
         return {
           ...m,
+          arrows: arrow ? [...m.arrows, arrow] : m.arrows,
           // Only one ball on the board — clear ours when an opponent takes it.
-          holder: next === null ? m.holder : null,
-          opponent: { ...m.opponent, holder: next },
+          holder: null,
+          opponent: { ...m.opponent, holder: index },
         };
       }, false);
     },

@@ -218,14 +218,17 @@ function TacticsLayerBase({
           );
         })}
 
-        {passes.map((a) => (
+        {passes.map((a) => {
+          // Ours in the pass red; the opponent's in their ball orange.
+          const passColor = a.opponent ? theme.oppBall : theme.pass;
+          return (
           <Group key={a.id}>
             <Path
               path={a.path}
               style="stroke"
               strokeWidth={LINE_W}
               strokeCap="round"
-              color={theme.pass}
+              color={passColor}
             />
             {/* Numbered bead at the midpoint so pass order is readable. */}
             <Circle cx={a.mid.x} cy={a.mid.y} r={10} color={theme.bg} />
@@ -235,7 +238,7 @@ function TacticsLayerBase({
               r={10}
               style="stroke"
               strokeWidth={1.5}
-              color={theme.pass}
+              color={passColor}
             />
             {font && (
               <SkText
@@ -247,7 +250,8 @@ function TacticsLayerBase({
               />
             )}
           </Group>
-        ))}
+          );
+        })}
 
         {/* Shot lines into the goal; the burst emoji is drawn over them. */}
         {shotLines.map((s) => (

@@ -86,6 +86,8 @@ export type PassArrow = {
   n: number;
   from: { x: number; y: number };
   to: { x: number; y: number };
+  /** An opponent's pass (drawn in their orange). */
+  opponent?: boolean;
 };
 
 /**
